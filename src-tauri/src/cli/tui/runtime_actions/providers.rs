@@ -161,6 +161,22 @@ fn do_switch(
         append_codex_restart_notice_to_proxy_overlay(&ctx.app.app_type, &mut proxy_overlay);
     ctx.app.overlay = proxy_overlay.unwrap_or(Overlay::None);
 
+    if cfg!(target_os = "macos")
+        && ctx.app.app_type == crate::app_config::AppType::Claude
+        && switched_provider
+            .as_ref()
+            .and_then(|p| p.meta.as_ref())
+            .and_then(|m| m.claude_desktop.as_ref())
+            .is_some()
+    {
+        ctx.app.push_toast(
+            crate::t!(
+                "Claude Desktop profile switched. Reopen Claude Desktop.",
+                "Claude App 供应商已联动切换，请重新打开 Claude App。"
+            ),
+            ToastKind::Success,
+        );
+    }
     if matches!(ctx.app.app_type, crate::app_config::AppType::Codex) && !restart_notice_in_overlay {
         ctx.app.push_toast(
             texts::tui_codex_provider_switched_restart_notice(),

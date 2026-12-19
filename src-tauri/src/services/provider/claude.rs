@@ -178,6 +178,13 @@ impl ProviderService {
                 previous.as_ref(),
                 &ClaudeProjection::of(&provider.settings_config),
             ),
+            desktop: (!force_sync
+                && provider
+                    .meta
+                    .as_ref()
+                    .and_then(|m| m.claude_desktop.as_ref())
+                    .is_some())
+            .then(|| provider.clone()),
         })
     }
 

@@ -17,7 +17,9 @@ use crate::cli::commands::provider_input::{
 use crate::cli::i18n::texts;
 use crate::cli::ui::{highlight, info, success, warning};
 use crate::error::AppError;
-use crate::provider::{AuthBinding, AuthBindingSource, ClaudeApiKeyField, Provider, ProviderMeta};
+use crate::provider::{
+    AuthBinding, AuthBindingSource, ClaudeApiKeyField, ClaudeDesktopLink, Provider, ProviderMeta,
+};
 use crate::provider_preset_models::GEMINI_DEFAULT_MODEL;
 use crate::services::{AuthService, ManagedAuthAccount, ProviderService};
 use crate::store::AppState;
@@ -680,6 +682,9 @@ pub enum ProviderCommand {
     List,
     /// Show current provider
     Current,
+    /// Link Claude Code providers to Claude Desktop profiles (macOS)
+    #[command(subcommand)]
+    Desktop(DesktopProviderCommand),
     /// Switch to a provider
     Switch {
         /// Provider ID to switch to
@@ -846,6 +851,118 @@ pub enum ProviderCommand {
     },
 }
 
+#[derive(Debug, Clone, clap::Subcommand)]
+pub enum DesktopProviderCommand {
+    /// List native profiles without displaying credentials
+    List,
+    /// Show the shared provider and native active profile
+    Status,
+    /// Link an existing native profile; optionally share the direct gateway
+    Link {
+        /// Claude provider ID
+        id: String,
+        /// Existing Desktop profile ID; omit with --share-gateway to create one
+        profile_id: Option<String>,
+        /// Project the provider's direct gateway and explicit Claude model menu
+        #[arg(long)]
+        share_gateway: bool,
+    },
+    /// Remove a provider's Desktop link, keeping its native profile intact
+    Unlink { id: String },
+}
+
+fn execute_desktop(
+    cmd: DesktopProviderCommand,
+    app: AppType,
+    initial_state: Option<AppState>,
+) -> Result<(), AppError> {
+    use crate::services::provider::claude_desktop;
+    if app != AppType::Claude || !cfg!(target_os = "macos") {
+        return Err(AppError::Message(
+            "Claude Desktop binding is available under --app claude on macOS".into(),
+        ));
+    }
+    match cmd {
+        DesktopProviderCommand::List => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&claude_desktop::profile_list()?)
+                    .map_err(|e| AppError::Message(e.to_string()))?
+            );
+        }
+        DesktopProviderCommand::Status => {
+            let state = resolve_state(initial_state)?;
+            let current = ProviderService::current(&state, AppType::Claude)?;
+            let native = claude_desktop::profile_list()?;
+            let active = native
+                .get("currentProfileId")
+                .and_then(serde_json::Value::as_str);
+            let cards = ProviderService::list(&state, AppType::Claude)?;
+            let links = cards.values().filter_map(|p| p.meta.as_ref().and_then(|m| m.claude_desktop.as_ref()).map(|link| serde_json::json!({"providerId":p.id, "name":p.name,"profileId":link.profile_id,"shareGateway":link.share_gateway,"current":p.id==current,"desktopActive":active==Some(link.profile_id.as_str())}))).collect::<Vec<_>>();
+            let synced = cards
+                .get(&current)
+                .and_then(|p| p.meta.as_ref())
+                .and_then(|m| m.claude_desktop.as_ref())
+                .is_some_and(|link| active == Some(link.profile_id.as_str()));
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({"currentProviderId":current,"desktop":native,"linked":links,"selectionSynced":synced})).map_err(|e|AppError::Message(e.to_string()))?);
+        }
+        DesktopProviderCommand::Link {
+            id,
+            profile_id,
+            share_gateway,
+        } => {
+            let state = resolve_state(initial_state)?;
+            let providers = ProviderService::list(&state, AppType::Claude)?;
+            let (_, mut provider) = resolve_provider_for_switch(&providers, &id)?;
+            let create = profile_id.is_none();
+            if create && !share_gateway {
+                return Err(AppError::Message("Specify an existing Desktop profile ID, or use --share-gateway to create a profile".into()));
+            }
+            let profile_id = profile_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            if providers.values().any(|p| {
+                p.id != provider.id
+                    && p.meta
+                        .as_ref()
+                        .and_then(|m| m.claude_desktop.as_ref())
+                        .is_some_and(|l| l.profile_id == profile_id)
+            }) {
+                return Err(AppError::Message(
+                    "Desktop profile is already linked to another provider".into(),
+                ));
+            }
+            let link = ClaudeDesktopLink {
+                profile_id,
+                share_gateway,
+                managed: create,
+            };
+            claude_desktop::validate_link(&provider, &link)?;
+            provider
+                .meta
+                .get_or_insert_with(Default::default)
+                .claude_desktop = Some(link.clone());
+            ProviderService::update(&state, AppType::Claude, provider)?;
+            println!(
+                "Linked Desktop profile {}. Switch to the provider and reopen Claude Desktop.",
+                link.profile_id
+            );
+        }
+        DesktopProviderCommand::Unlink { id } => {
+            let state = resolve_state(initial_state)?;
+            let providers = ProviderService::list(&state, AppType::Claude)?;
+            let (_, mut provider) = resolve_provider_for_switch(&providers, &id)?;
+            // Some(empty) explicitly replaces metadata. None would preserve the
+            // previous metadata in ProviderService::update.
+            provider
+                .meta
+                .get_or_insert_with(Default::default)
+                .claude_desktop = None;
+            ProviderService::update(&state, AppType::Claude, provider)?;
+            println!("Desktop link removed; native profile retained.");
+        }
+    }
+    Ok(())
+}
+
 pub fn execute(cmd: ProviderCommand, app: Option<AppType>) -> Result<(), AppError> {
     execute_with_state(cmd, app, None)
 }
@@ -860,6 +977,7 @@ pub fn execute_with_state(
     match cmd {
         ProviderCommand::List => provider_inspect::list_providers(app_type, initial_state),
         ProviderCommand::Current => provider_inspect::show_current(app_type, initial_state),
+        ProviderCommand::Desktop(cmd) => execute_desktop(cmd, app_type, initial_state),
         ProviderCommand::Switch { id } => switch_provider(app_type, &id, initial_state),
         ProviderCommand::Add {
             template,
@@ -1075,6 +1193,16 @@ fn switch_provider(
             "{}",
             warning(&texts::live_sync_skipped_uninitialized_warning(&app_str))
         );
+    }
+    if cfg!(target_os = "macos")
+        && app_type == AppType::Claude
+        && provider
+            .meta
+            .as_ref()
+            .and_then(|m| m.claude_desktop.as_ref())
+            .is_some()
+    {
+        println!("{}", info("Claude Desktop profile is linked. Reopen Claude Desktop; use `provider desktop status` to verify selection."));
     }
     println!("\n{}", info(texts::restart_note()));
 

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 pub(crate) mod agy;
 mod claude;
+pub(crate) mod claude_desktop;
 pub(crate) mod claude_editor;
 mod claude_editor_service;
 mod codex;
@@ -374,6 +375,7 @@ enum PreparedLiveWrite {
     Noop,
     Claude {
         patch: crate::live::patch::json::JsonPatch,
+        desktop: Option<Provider>,
     },
     Codex {
         plan: codex_live::Prepared,
@@ -537,6 +539,9 @@ impl ProviderService {
         };
         duplicate.created_at = Some(current_timestamp());
         duplicate.in_failover_queue = false;
+        if let Some(meta) = duplicate.meta.as_mut() {
+            meta.claude_desktop = None;
+        }
         duplicate.sort_index = source.sort_index.map(|idx| idx + 1);
         duplicate
     }
@@ -2618,6 +2623,21 @@ impl ProviderService {
             live_projection_ownership(state, &app_type)?
         };
 
+        if cfg!(target_os = "macos")
+            && app_type == AppType::Claude
+            && ownership.takeover_active
+            && provider
+                .meta
+                .as_ref()
+                .and_then(|m| m.claude_desktop.as_ref())
+                .is_some()
+        {
+            return Err(AppError::Message(
+                "Turn off the local Claude proxy before editing a linked Claude Desktop gateway"
+                    .into(),
+            ));
+        }
+
         Self::run_transaction(state, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
             let manager = config
@@ -3432,7 +3452,7 @@ impl ProviderService {
             return pi::enable(state, provider_id).map(|_| ());
         }
         if !app_type.is_additive_mode() {
-            state
+            let target_provider = state
                 .db
                 .get_provider_by_id(provider_id, app_type.as_str())?
                 .ok_or_else(|| {
@@ -3449,6 +3469,16 @@ impl ProviderService {
                 .map_err(AppError::Message)?;
 
             if should_hot_switch {
+                if cfg!(target_os = "macos")
+                    && app_type == AppType::Claude
+                    && target_provider
+                        .meta
+                        .as_ref()
+                        .and_then(|m| m.claude_desktop.as_ref())
+                        .is_some()
+                {
+                    return Err(AppError::Message("Turn off the local Claude proxy before switching a linked Claude Desktop provider".into()));
+                }
                 futures::executor::block_on(
                     state
                         .proxy_service

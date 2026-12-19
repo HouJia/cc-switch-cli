@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "hubery/**"
     paths:
       - "src-tauri/**"
       - ".github/workflows/rust-ci.yml"
@@ -279,3 +280,31 @@ jobs:
           export CC_SWITCH_ENFORCE_TEST_SANDBOX=1
           export RUST_TEST_THREADS=1
           cargo test --test repo_invariants -- --nocapture
+
+  fork-macos-artifact:
+    name: Personal branch macOS CLI artifact
+    if: startsWith(github.ref, 'refs/heads/hubery/')
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.91.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: fork-macos
+      - name: Test Claude Desktop projection
+        working-directory: src-tauri
+        run: |
+          cargo test --locked --lib services::provider::claude_desktop::tests
+          cargo test --locked --test claude_desktop_shared
+      - name: Build CLI
+        working-directory: src-tauri
+        run: cargo build --locked --release
+      - name: Upload CLI
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc-switch-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          path: src-tauri/target/release/cc-switch
+          if-no-files-found: error

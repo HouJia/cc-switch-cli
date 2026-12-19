@@ -26,6 +26,8 @@ This project is a **CLI fork** of [CC-Switch](https://github.com/farion1231/cc-s
 🔄 The WebDAV sync feature is fully compatible with the upstream project.
 
 
+**Fork feature (macOS):** [Shared Claude Code and Claude Desktop provider selection](docs/claude-desktop-shared.md), including native-profile links and shared direct gateways.
+
 **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---

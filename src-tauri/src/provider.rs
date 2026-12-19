@@ -517,8 +517,22 @@ impl LocalProxyRequestOverrides {
 }
 
 /// 供应商元数据
+/// A native Claude Desktop profile linked to the same Claude provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeDesktopLink {
+    pub profile_id: String,
+    #[serde(default)]
+    pub share_gateway: bool,
+    #[serde(default)]
+    pub managed: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderMeta {
+    /// Optional link to the native Claude Desktop profile library.
+    #[serde(rename = "claudeDesktop", skip_serializing_if = "Option::is_none")]
+    pub claude_desktop: Option<ClaudeDesktopLink>,
     /// 是否在写入 live 配置时合并通用配置片段
     #[serde(
         rename = "commonConfigEnabled",

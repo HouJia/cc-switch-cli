@@ -9,8 +9,8 @@ pub(super) fn apply(
     prepared: &PreparedLiveWrite,
     db_target: Option<(&crate::Database, Option<&str>)>,
 ) -> Result<(), AppError> {
-    let (app, changes) = match prepared {
-        PreparedLiveWrite::Claude { patch } => (
+    let (app, mut changes) = match prepared {
+        PreparedLiveWrite::Claude { patch, .. } => (
             "claude",
             vec![operation::FileChange {
                 file: LiveFile::private(crate::config::get_claude_settings_path()),
@@ -41,6 +41,16 @@ pub(super) fn apply(
     };
     if let Some((db, pointer)) = db_target {
         let write = operation::AppWrite::begin(db, app)?;
+        let desktop = match prepared {
+            PreparedLiveWrite::Claude {
+                desktop: Some(provider),
+                ..
+            } => super::claude_desktop::prepare(provider)?,
+            _ => None,
+        };
+        if let Some(desktop) = desktop.as_ref() {
+            changes.extend(desktop.changes());
+        }
         write.run(
             "switch",
             &changes,
@@ -140,6 +150,7 @@ impl super::ProviderService {
         let prepared = match app {
             AppType::Claude => PreparedLiveWrite::Claude {
                 patch: crate::live::project::claude::direct_patch(None, &Default::default()),
+                desktop: None,
             },
             AppType::Gemini => {
                 let empty = crate::live::project::gemini::GeminiProjection::empty();
@@ -179,6 +190,7 @@ impl super::ProviderService {
                 let previous = previous.map(|p| ClaudeProjection::of(&p.settings_config));
                 PreparedLiveWrite::Claude {
                     patch: direct_patch(previous.as_ref(), &ClaudeProjection::of(settings)),
+                    desktop: None,
                 }
             }
             AppType::Gemini => {

@@ -22,6 +22,8 @@
 本项目是原版 [CC-Switch](https://github.com/farion1231/cc-switch) 的 **CLI 分支**。🔄 WebDAV 同步功能与上游项目完全兼容。
 
 
+**个人分支特性（macOS）：** [Claude Code 与 Claude Desktop 共用供应商选择](docs/claude-desktop-shared.md)，支持独立原生配置绑定及共用直连网关。
+
 **更新日志：** [CHANGELOG.md](CHANGELOG.md)
 
 ---

@@ -417,6 +417,11 @@ fn host_protected_config_paths(allowed_roots: &[PathBuf]) -> Vec<PathBuf> {
             protected.push(home.join(sub));
         }
         protected.push(home.join(".config").join("opencode"));
+        protected.push(
+            home.join("Library")
+                .join("Application Support")
+                .join("Claude-3p"),
+        );
     }
     protected
 }
