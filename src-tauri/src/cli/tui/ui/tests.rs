@@ -5639,8 +5639,10 @@ fn header_centers_tabs_when_room_allows() {
         .find(texts::tui_app_title())
         .expect("title should render");
     let title_end = title_idx + texts::tui_app_title().len();
+    // Measure the actual tabs lane, excluding the two cells of padding
+    // belonging to the proxy badge. A title width change can alter parity.
     let proxy_idx = header
-        .find(texts::tui_header_proxy_status(false).as_str())
+        .find(&format!("  {}", texts::tui_header_proxy_status(false)))
         .expect("proxy badge should render");
     let lane = &header[title_end..proxy_idx];
     let first_label = lane
