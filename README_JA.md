@@ -5,7 +5,7 @@
 **対話型 TUI またはスクリプトで利用できる CLI から、Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw、Pi を一元管理できます。**
 
 [![バージョン](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
-[![対応プラットフォーム](https://img.shields.io/badge/Jace%20binary-macOS%20ARM64-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![対応プラットフォーム](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![Rust 製](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![ライセンス](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -43,9 +43,9 @@ flowchart LR
 | Claude Desktop の選択（macOS） | アプリ内のネイティブ設定で管理 | 既存プロファイルを Claude のカードに関連付け |
 | 関連付けたプロバイダーの切り替え | Code と Desktop で別々に選択 | CLI または TUI から両方を連動 |
 | ゲートウェイとモデル | クライアントごとの設定 | 対応する直接 Anthropic ゲートウェイと明示的なモデルメニューを共有可能 |
-| リリース | 上流の複数プラットフォーム向け配布と更新方法 | コミットと SHA256 のマニフェストを含む macOS ARM64 向け配布 |
+| リリース | 上流の複数プラットフォーム向け配布と更新方法 | SHA256 チェックサムを含む macOS、Linux、Windows 向け配布 |
 
-**Jace** は macOS で Claude Code と Claude Desktop を併用し、頻繁にプロバイダーを切り替えたり、CLI やスクリプトで一元管理したいユーザーに適しています。CLI のみを中心に利用する場合、上流の配布方法を使いたい場合、Windows や Linux 向けのビルド済みパッケージが必要な場合は [上流 CLI](https://github.com/SaladDay/cc-switch-cli) を選んでください。GUI を中心に管理する場合は [CC Switch デスクトップ版](https://github.com/farion1231/cc-switch) も利用できます。
+**Jace** は macOS で Claude Code と Claude Desktop を併用し、頻繁にプロバイダーを切り替えたり、CLI やスクリプトで一元管理したいユーザーに適しています。CLI のみを中心に利用する場合、上流の配布方法を使いたい場合、上流のパッケージマネージャーを使いたい場合は [上流 CLI](https://github.com/SaladDay/cc-switch-cli) を選んでください。GUI を中心に管理する場合は [CC Switch デスクトップ版](https://github.com/farion1231/cc-switch) も利用できます。
 
 ### 追加コマンド
 
@@ -60,25 +60,35 @@ cc-switch -a claude provider desktop status
 
 関連付けは Desktop 固有の認証情報、モデル、ポリシーを維持します。`--share-gateway` は両クライアントで利用を許可された静的認証の直接 Anthropic ゲートウェイ向けです。一時的な `cc-switch start claude ...` セッションは Desktop のグローバル選択に影響しません。ローカルプロキシ接管中は関連付け済みプロバイダーのホットスイッチはできません。初回の関連付け前に既存設定をバックアップしてください。旧版の管理ツールがプロバイダーデータを書き換えると関連付け情報が失われる場合があります。[関連付けとゲートウェイ共有、復旧の詳細](docs/claude-desktop-shared.md)。
 
-### Jace のインストールと更新
+### Jace のワンコマンドインストールと更新
 
-[Jace リリース](https://github.com/HouJia/cc-switch-cli/releases/latest) では検証済み macOS ARM64 バイナリと `release-manifest.json` を配布しています。同じリリースから両ファイルをダウンロードし、ダウンロード先で `shasum -a 256 cc-switch-darwin-arm64` を実行してマニフェストの `sha256` と一致することを確認します。その後、専用ディレクトリにインストールしてください。
+**macOS（Apple Silicon / Intel）、Linux（x64 / ARM64）：**
 
 ```sh
-install_dir="$HOME/.local/share/cc-switch-jace/bin"
-mkdir -p "$install_dir"
-install -m 755 cc-switch-darwin-arm64 "$install_dir/cc-switch"
-export PATH="$install_dir:$PATH"
-cc-switch --version
+curl -fsSL https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.sh | bash
 ```
 
-`--version` には `(Jace fork)`、TUI タイトルには `cc-switch · Jace` が表示されます。PATH の変更は現在のシェルに適用されます。更新時は [Jace リリース](https://github.com/HouJia/cc-switch-cli/releases) から新しいリリースをダウンロードし、同様に検証、インストールします。上流の自己更新機能は無効化されています。メンテナーの `ccs fork-status`、`ccs fork-check`、`ccs fork-sync`、`ccs update` は別途管理しているローカルラッパーで提供され、公開バイナリには上記の `provider desktop` コマンドが含まれます。
+**Windows（x64、PowerShell）：**
+
+```powershell
+irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
+```
+
+インストーラーはプラットフォームを検出し、Jace の対応するリリースをダウンロードして SHA256 とバージョンマーカーを検証します。インストール先はユーザーの `~/.local/bin`（macOS/Linux）、`%LOCALAPPDATA%/cc-switch`（Windows）です。既存バイナリの上書き前には確認を行います。必要に応じてシェルの PATH を設定します。現在のシェルでコマンドが見つからない場合は、新しいターミナルを開いてください。
+
+**インストール後の更新:**
+
+```sh
+cc-switch update
+```
+
+`cc-switch update --check` で更新を確認し、`cc-switch update --version jace-<完全なコミット SHA>` で特定のリリースを選択できます。最初のインストールコマンドを再度実行することもできます。Linux の既定は musl で、必要に応じて `CC_SWITCH_LINUX_LIBC=glibc` を指定します。バージョンには `(Jace fork)`、TUI タイトルには `cc-switch · Jace` が表示されます。Desktop の連動機能は macOS 向けです。Homebrew は上流版の配布チャネルです。[Jace リリース一覧](https://github.com/HouJia/cc-switch-cli/releases)。
 
 ### 上流との同期
 
 `main` は SaladDay の上流を追跡し、デフォルトブランチの `hubery/main` は Jace の変更を保持します。[GitHub Actions](.github/workflows/fork-sync.yml) は毎日上流を確認し、マージ候補の macOS 専用テスト、上流の Linux 単体テストとビルドに成功した場合に `jace-<コミット SHA>` のリリースを公開します。テストの失敗や競合時は前回のリリースを利用できます。
 
-以下の機能紹介、スクリーンショットと上流インストール方法は SaladDay の文書を引き継いでいます。[SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) と [farion1231/cc-switch](https://github.com/farion1231/cc-switch) のメンテナーに感謝します。[上流の変更履歴](CHANGELOG.md)。
+以下の機能紹介、スクリーンショットとその他の機能説明は SaladDay の文書を引き継いでいます。[SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) と [farion1231/cc-switch](https://github.com/farion1231/cc-switch) のメンテナーに感謝します。[上流の変更履歴](CHANGELOG.md)。
 
 ---
 
@@ -240,144 +250,9 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ---
 
-## 📥 上流のインストール方法（参考）
+## 📥 インストールの参考
 
-以下は SaladDay の上流版をインストールするコマンドです。Jace は前述の専用手順を使用してください。
-
-### 方法 1：クイックインストール
-
-macOS / Linux：
-
-```bash
-curl -fsSL https://github.com/SaladDay/cc-switch-cli/releases/latest/download/install.sh | bash
-```
-
-`cc-switch` は `~/.local/bin` にインストールされます。インストール先を変更するには、`CC_SWITCH_INSTALL_DIR` を設定してください。
-
-- インストール先にファイルが存在する場合、TTY では確認を求めます。非対話型シェルでは、`CC_SWITCH_FORCE=1` が設定されていない限り上書きしません。
-- Linux の自動モードは静的リンクされた musl ビルドを使用し、glibc にはフォールバックしません。互換性のある glibc ビルドが明示的に必要な場合のみ、`CC_SWITCH_LINUX_LIBC=glibc` を設定してください。
-
-Windows（PowerShell、管理者権限は不要）：
-
-```powershell
-irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-`cc-switch.exe` は `%LOCALAPPDATA%\cc-switch` にインストールされ、そのディレクトリがユーザー PATH に追加されます。`CC_SWITCH_INSTALL_DIR` と `CC_SWITCH_FORCE` は上記と同じように使え、`CC_SWITCH_VERSION` で特定のリリースをインストールできます。コマンドの前に PowerShell で設定してください。例えば、確認なしで上書きする場合やバージョンを固定する場合：
-
-```powershell
-$env:CC_SWITCH_FORCE = '1'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-$env:CC_SWITCH_VERSION = 'v5.11.4'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-これらの変数は現在の PowerShell セッションの間ずっと有効です。ウィンドウを閉じるか、`Remove-Item Env:CC_SWITCH_FORCE`（または `Env:CC_SWITCH_VERSION`）を実行するとクリアされます。
-
-以前に `cc-switch.exe` を `C:\Windows\System32` にコピーした場合は、そのコピーを削除してください（管理者ターミナルで実行）。削除しないと、新しくインストールしたものより優先されます。
-
-<details>
-<summary>手動インストール</summary>
-
-#### macOS
-
-```bash
-# Universal Binary をダウンロード（推奨、Apple Silicon と Intel に対応）
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-darwin-universal.tar.gz
-
-# 展開
-tar -xzf cc-switch-cli-darwin-universal.tar.gz
-
-# 実行権限を付与
-chmod +x cc-switch
-
-# PATH に含まれるディレクトリへ移動
-sudo mv cc-switch /usr/local/bin/
-
-# 「開発元を検証できません」という警告が表示される場合
-xattr -cr /usr/local/bin/cc-switch
-```
-
-#### Linux（x64）
-
-```bash
-# ダウンロード
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-x64-musl.tar.gz
-
-# 展開
-tar -xzf cc-switch-cli-linux-x64-musl.tar.gz
-
-# 実行権限を付与
-chmod +x cc-switch
-
-# PATH に含まれるディレクトリへ移動
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Linux（ARM64）
-
-```bash
-# Raspberry Pi または ARM サーバー向け
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-cli-linux-arm64-musl.tar.gz
-chmod +x cc-switch
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# ZIP ファイルをダウンロード
-# https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-windows-x64.zip
-
-# 展開後、cc-switch.exe をユーザー PATH 上のフォルダー（例：%LOCALAPPDATA%\cc-switch）に置くか、直接実行
-.\cc-switch.exe
-```
-
-</details>
-
-### 方法 2：Homebrew でインストール
-
-Homebrew を使用している場合は、次のコマンドで cc-switch をインストールできます。
-
-```bash
-brew install cc-switch-cli
-```
-
-更新：
-
-```bash
-brew upgrade cc-switch-cli
-```
-
-Homebrew でインストールした場合は、更新も Homebrew で行ってください。組み込みの更新機能を使うと、Homebrew の Formula が管理する更新処理に支障が出ます。
-
-### 方法 3：ソースからビルド
-
-**前提条件：**
-
-- [rustup](https://rustup.rs/) は [`src-tauri/rust-toolchain.toml`](src-tauri/rust-toolchain.toml) で指定された Rust バージョンを使用します。
-- Windows では MSVC 版の Rust ツールチェーンと Visual Studio C++ Build Tools を使用します。
-
-**ビルド：**
-
-```bash
-git clone https://github.com/saladday/cc-switch-cli.git
-cd cc-switch-cli/src-tauri
-cargo build --release
-
-# バイナリの場所：./target/release/cc-switch
-```
-
-macOS/Linux では、システムの bin ディレクトリにインストールします。
-
-```bash
-sudo cp target/release/cc-switch /usr/local/bin/
-```
-
-Windows では、ビルドした実行ファイルを PowerShell から直接起動できます。
-
-```powershell
-.\target\release\cc-switch.exe --version
-```
+上流版のインストール方法は [SaladDay のドキュメント](https://github.com/SaladDay/cc-switch-cli) を参照してください。Jace をソースからビルドする場合は `git clone --branch hubery/main https://github.com/HouJia/cc-switch-cli.git` の後、`src-tauri/` で `cargo build --release` を実行します。
 
 ---
 
@@ -614,9 +489,10 @@ cc-switch completions fish                 # 管理対象外のシェルでも�
 cc-switch env check                  # 環境設定の競合を確認
 cc-switch env list                   # 環境変数を一覧表示
 
-# 自己更新（上流版のみ）
-cc-switch update                     # 最新リリースに更新
-cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
+# Jace 自己更新
+cc-switch update
+cc-switch update --check
+cc-switch update --version jace-<完全なコミットSHA>
 ```
 
 自動インストールと有効化は、現在 `bash` と `zsh` のみに対応しています。他のシェル向けには、`cc-switch completions fish` のように補完スクリプトを直接生成できます。

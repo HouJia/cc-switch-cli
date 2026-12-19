@@ -28,6 +28,7 @@ concurrency:
 
 jobs:
   windows-install-ps1:
+    if: github.repository != 'HouJia/cc-switch-cli' || !startsWith(github.ref, 'refs/heads/hubery/')
     name: install.ps1 (${{ matrix.shell }})
     strategy:
       fail-fast: false
@@ -265,3 +266,18 @@ jobs:
           $env:CC_SWITCH_INSTALL_DIR = $readmeDir
           try { Invoke-Expression $command } finally { $env:CC_SWITCH_INSTALL_DIR = $null }
           Assert ((Get-FileHash (Join-Path $readmeDir 'cc-switch.exe')).Hash -eq $hash) 'README command installed the latest release'
+
+  jace-windows-install:
+    if: github.repository == 'HouJia/cc-switch-cli' && startsWith(github.ref, 'refs/heads/hubery/')
+    runs-on: windows-2022
+    steps:
+      - name: Verify latest published Jace installer and update
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:CC_SWITCH_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'jace-install'
+          Invoke-RestMethod -Uri 'https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1' | Invoke-Expression
+          $binary = Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch.exe'
+          if ((& $binary --version) -notmatch 'Jace fork') { throw 'Unexpected release binary' }
+          & $binary update --check
+          if ($LASTEXITCODE -ne 0) { throw 'Native update check failed' }

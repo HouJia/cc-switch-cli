@@ -69,7 +69,7 @@ impl Harness {
 
         write_executable(
             &payload_dir.join("cc-switch"),
-            "#!/usr/bin/env bash\necho new build\n",
+            "#!/usr/bin/env bash\necho new build '(Jace fork)'\n",
         );
 
         let status = Command::new("tar")
@@ -101,6 +101,9 @@ output=''
 url=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --write-out)
+      shift 2
+      ;;
     --output)
       output="$2"
       shift 2
@@ -118,6 +121,27 @@ done
 printf '%s' "$url" > "${CC_SWITCH_TEST_LOG_DIR}/last-url"
 printf '%s\n' "$url" >> "${CC_SWITCH_TEST_LOG_DIR}/requested-urls"
 asset_name="${url##*/}"
+case "$url" in
+  https://github.com/HouJia/cc-switch-cli/releases/latest)
+    printf 'https://github.com/HouJia/cc-switch-cli/releases/tag/jace-1111111111111111111111111111111111111111'
+    exit 0 ;;
+  https://github.com/HouJia/cc-switch-cli/releases/download/jace-1111111111111111111111111111111111111111/*) ;;
+  *) exit 22 ;;
+esac
+if [ "$asset_name" = checksums.txt ]; then
+  if command -v sha256sum >/dev/null; then
+    sha=$(sha256sum "$CC_SWITCH_TEST_ARCHIVE_PATH" | awk '{print $1}')
+  else
+    sha=$(shasum -a 256 "$CC_SWITCH_TEST_ARCHIVE_PATH" | awk '{print $1}')
+  fi
+  if [ "${CC_SWITCH_TEST_BAD_CHECKSUM:-0}" = 1 ]; then
+    sha=0000000000000000000000000000000000000000000000000000000000000000
+  fi
+  for file in cc-switch-cli-linux-x64-musl.tar.gz cc-switch-cli-linux-x64.tar.gz cc-switch-cli-linux-arm64-musl.tar.gz cc-switch-cli-linux-arm64.tar.gz cc-switch-cli-darwin-arm64.tar.gz cc-switch-cli-darwin-x64.tar.gz; do
+    printf '%s  %s\n' "$sha" "$file"
+  done > "$output"
+  exit 0
+fi
 if [ "${CC_SWITCH_TEST_FAIL_MUSL:-0}" = "1" ] && [[ "${asset_name}" == *-musl.tar.gz ]]; then
   exit 22
 fi
@@ -243,9 +267,12 @@ fn install_script_keeps_existing_binary_when_auto_musl_download_fails() {
     let requested_urls = fs::read_to_string(harness.logs_dir.join("requested-urls"))
         .expect("download urls should be logged");
     assert_eq!(
-        requested_urls.lines().count(),
+        requested_urls
+            .lines()
+            .filter(|url| url.ends_with(".tar.gz"))
+            .count(),
         1,
-        "regression for #398: auto mode must make exactly one request"
+        "regression for #398: auto mode must make exactly one archive request"
     );
     assert!(requested_urls.ends_with("cc-switch-cli-linux-x64-musl.tar.gz\n"));
 
@@ -253,4 +280,40 @@ fn install_script_keeps_existing_binary_when_auto_musl_download_fails() {
         fs::read_to_string(installed_path).expect("existing binary should remain readable");
     assert!(installed.contains("old build"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("No binary was installed or replaced"));
+}
+
+#[test]
+#[serial]
+fn jace_install_rejects_checksum_mismatch_and_keeps_existing_binary() {
+    let harness = Harness::new();
+    let installed_path = harness.install_dir.join("cc-switch");
+    write_executable(&installed_path, "#!/usr/bin/env bash\necho old build\n");
+    let output = harness.run(
+        &[
+            ("CC_SWITCH_TEST_BAD_CHECKSUM", "1"),
+            ("CC_SWITCH_FORCE", "1"),
+        ],
+        None,
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("SHA256 mismatch"));
+    assert!(fs::read_to_string(installed_path)
+        .unwrap()
+        .contains("old build"));
+}
+
+#[test]
+#[serial]
+fn jace_install_uses_only_pinned_fork_assets() {
+    let harness = Harness::new();
+    let output = harness.run(&[], None);
+    assert!(output.status.success(), "{:?}", output);
+    let requests = fs::read_to_string(harness.logs_dir.join("requested-urls")).unwrap();
+    assert!(requests
+        .lines()
+        .all(|url| url.starts_with("https://github.com/HouJia/cc-switch-cli/releases/")));
+    assert!(requests.contains("jace-1111111111111111111111111111111111111111/checksums.txt"));
+    assert!(fs::read_to_string(harness.install_dir.join("cc-switch"))
+        .unwrap()
+        .contains("Jace fork"));
 }

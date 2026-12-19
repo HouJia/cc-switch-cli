@@ -1,10 +1,10 @@
 # Install cc-switch on Windows without administrator rights:
-#   irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
+#   irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
 #
 # Environment overrides (same names as install.sh where they overlap):
 #   CC_SWITCH_INSTALL_DIR  install directory (default: %LOCALAPPDATA%\cc-switch)
 #   CC_SWITCH_FORCE=1      overwrite an existing cc-switch.exe without prompting
-#   CC_SWITCH_VERSION      release tag to install, e.g. v5.11.4 (default: latest)
+#   CC_SWITCH_VERSION      release tag to install, e.g. jace-<40-character commit SHA> (default: latest)
 #
 # Everything lives inside one function so that `iex` does not leak variables or
 # preference settings into the caller's session, and errors never close it.
@@ -14,7 +14,7 @@ function Install-CcSwitch {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
 
-    $releasesUrl = 'https://github.com/SaladDay/cc-switch-cli/releases'
+    $releasesUrl = 'https://github.com/HouJia/cc-switch-cli/releases'
     $assetName = 'cc-switch-cli-windows-x64.zip'
     $binName = 'cc-switch.exe'
 
@@ -22,7 +22,7 @@ function Install-CcSwitch {
     function Write-Warn([string]$Message) { Write-Host "  warn: $Message" -ForegroundColor Yellow }
 
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
-        throw "PowerShell is running in $($ExecutionContext.SessionState.LanguageMode) mode, which this installer cannot use. Follow the manual installation steps instead: https://github.com/SaladDay/cc-switch-cli#-installation"
+        throw "PowerShell is running in $($ExecutionContext.SessionState.LanguageMode) mode, which this installer cannot use. Follow the manual installation steps instead: https://github.com/HouJia/cc-switch-cli#-installation"
     }
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
         throw "This script only supports Windows. On macOS or Linux, use install.sh: $releasesUrl"
@@ -42,13 +42,17 @@ function Install-CcSwitch {
     }
     $target = Join-Path $installDir $binName
 
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $version = $env:CC_SWITCH_VERSION
     if ([string]::IsNullOrWhiteSpace($version) -or $version -eq 'latest') {
-        $url = "$releasesUrl/latest/download/$assetName"
-    } else {
-        if (-not $version.StartsWith('v')) { $version = "v$version" }
-        $url = "$releasesUrl/download/$version/$assetName"
+        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/HouJia/cc-switch-cli/releases/latest' -UseBasicParsing
+        $version = $release.tag_name
     }
+    if ($version -cnotmatch '^jace-[0-9a-f]{40}$') {
+        throw 'Expected a Jace release tag (jace-<40-character commit SHA>).'
+    }
+    $baseUrl = "$releasesUrl/download/$version"
+    $url = "$baseUrl/$assetName"
 
     # --- overwrite rules (mirror install.sh) ---
     if (Test-Path -LiteralPath $target) {
@@ -85,7 +89,16 @@ function Install-CcSwitch {
         $zip = Join-Path $tmpDir $assetName
         Write-Info "Downloading $assetName"
         try {
+            $checksumPath = Join-Path $tmpDir 'checksums.txt'
+            Invoke-WebRequest -Uri "$baseUrl/checksums.txt" -OutFile $checksumPath -UseBasicParsing
             Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+            $escapedAsset = [Regex]::Escape($assetName)
+            $expected = @(Get-Content -LiteralPath $checksumPath | ForEach-Object {
+                if ($_ -cmatch "^([0-9a-f]{64})\s+\*?$escapedAsset$") { $Matches[1] }
+            })
+            if ($expected.Count -ne 1 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected[0]) {
+                throw "SHA256 mismatch for $assetName. No binary was installed or replaced."
+            }
         } catch {
             throw "Download failed: $url ($($_.Exception.Message)). No binary was installed or replaced. See available assets: $releasesUrl"
         }
@@ -97,6 +110,10 @@ function Install-CcSwitch {
             throw "Binary '$binName' not found in archive."
         }
 
+        $downloadedVersion = (& $extracted --version | Out-String)
+        if ($LASTEXITCODE -ne 0 -or $downloadedVersion -notmatch '\(Jace fork\)') {
+            throw 'Downloaded binary is missing Jace version marker. No binary was installed or replaced.'
+        }
         # --- install ---
         [void][IO.Directory]::CreateDirectory($installDir)
         # Stage next to the target, move the old exe aside, then move the new one
@@ -135,7 +152,7 @@ function Install-CcSwitch {
                 Write-Warn "The previous cc-switch is still running; $backup will be removed by the next install."
             }
         }
-        Write-Info "Installed cc-switch to $target"
+        Write-Info "Installed Jace $version to $target"
     } finally {
         Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
     }

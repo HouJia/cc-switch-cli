@@ -5,7 +5,7 @@
 **通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
 [![Version](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20ARM64-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -41,9 +41,9 @@ flowchart LR
 | Claude Desktop 供应商选择（macOS） | 通过 App 原生配置独立管理 | 可将现有 App 配置绑定到 Claude 供应商卡片 |
 | 切换已绑定的供应商 | Code、Desktop 分别选择 | CLI 或 TUI 全局切换联动两端 |
 | 网关和模型配置 | 各客户端按自身格式配置 | 可选择共享兼容的 Anthropic 直连网关和明确的模型菜单，保留原生配置字段 |
-| 发行与更新 | 上游多平台发行、安装器及更新渠道 | 独立测试的 macOS ARM64 发行物，附提交与 SHA256 清单 |
+| 发行与更新 | 上游多平台发行、安装器及更新渠道 | 独立的 macOS、Linux、Windows 发行物，附 SHA256 校验清单 |
 
-**适合选择 Jace 的用户**：在 macOS 同时使用 Claude Code 和 Claude Desktop、经常切换模型供应商，或希望 AI 和脚本统一管理两端。**适合选择[上游 CLI](https://github.com/SaladDay/cc-switch-cli) 的用户**：主要使用 CLI 客户端、偏好上游发行安装方式，或需要 Windows、Linux 预编译安装包。偏好图形化管理的用户也可选择 [CC Switch 桌面版](https://github.com/farion1231/cc-switch)。
+**适合选择 Jace 的用户**：在 macOS 同时使用 Claude Code 和 Claude Desktop、经常切换模型供应商，或希望 AI 和脚本统一管理两端。**适合选择[上游 CLI](https://github.com/SaladDay/cc-switch-cli) 的用户**：主要使用 CLI 客户端、偏好上游发行安装方式，或偏好上游包管理渠道。偏好图形化管理的用户也可选择 [CC Switch 桌面版](https://github.com/farion1231/cc-switch)。
 
 ### 试用 Jace 扩展命令
 
@@ -58,25 +58,37 @@ cc-switch -a claude provider desktop status
 
 绑定保留 App 独有的凭据、模型和策略；`--share-gateway` 模式仅适用于供应商允许两端使用的静态 Anthropic 直连网关。`cc-switch start claude ...` 临时会话独立于 App 的全局选择，已绑定供应商不支持本地代理接管时热切换。首次绑定前备份已有配置，旧版管理器改写供应商记录时可能丢失扩展绑定字段。详见 [Claude Desktop 绑定、共享网关与回退说明](docs/claude-desktop-shared.md)。
 
-### 安装和更新 Jace 修订版
+### 一键安装和更新 Jace
 
-[Jace Releases](https://github.com/HouJia/cc-switch-cli/releases/latest) 当前提供经测试的 macOS ARM64 二进制及 `release-manifest.json`。下载同一 Release 的两个文件，在下载目录运行 `shasum -a 256 cc-switch-darwin-arm64` 并与清单 `sha256` 字段比对。核对一致后安装到独立目录：
+**macOS（Apple Silicon / Intel）、Linux（x64 / ARM64）：**
 
 ```sh
-install_dir="$HOME/.local/share/cc-switch-jace/bin"
-mkdir -p "$install_dir"
-install -m 755 cc-switch-darwin-arm64 "$install_dir/cc-switch"
-export PATH="$install_dir:$PATH"
-cc-switch --version
+curl -fsSL https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.sh | bash
 ```
 
-版本输出包含 `(Jace fork)`，TUI 左上角显示 `cc-switch · Jace`。上述 PATH 设置在当前终端会话生效。更新时从 [Jace Releases](https://github.com/HouJia/cc-switch-cli/releases) 下载新发行物并重复校验、安装步骤。本版关闭了继承的上游自更新入口。维护者本机的 `ccs fork-status`、`ccs fork-check`、`ccs fork-sync`、`ccs update` 由独立的本地管理脚本提供；公开发行二进制包含上面的原生 `provider desktop` 命令。
+**Windows（x64，PowerShell）：**
+
+```powershell
+irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
+```
+
+脚本自动识别平台、下载对应 Jace 发行物，校验 SHA256 与 Jace 版本标识后安装至用户目录（macOS/Linux 为 `~/.local/bin`，Windows 为 `%LOCALAPPDATA%/cc-switch`）。已有二进制覆盖前会确认；脚本在需要时配置用户 PATH，打开新终端即可使用。
+
+**安装后升级：**
+
+```sh
+cc-switch update
+```
+
+`cc-switch update --check` 检查更新，`cc-switch update --version jace-<完整提交 SHA>` 安装指定的 Jace 发行。也可重复执行首次一键安装命令。Linux 默认 musl，明确需要时可设置 `CC_SWITCH_LINUX_LIBC=glibc`。版本输出包含 `(Jace fork)`，TUI 左上角显示 `cc-switch · Jace`。
+
+Claude Desktop 双端绑定仅适用于 macOS；Windows、Linux 继承上游 CLI 功能并提供 Jace 标识和更新。Homebrew 目前提供上游包，Jace 使用上述一键安装与原生更新。[查看全部 Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)。
 
 ### 如何追踪上游？
 
 本仓库 `main` 跟踪 SaladDay 上游，默认分支 `hubery/main` 维护 Jace 扩展。[GitHub Actions](.github/workflows/fork-sync.yml) 每日检查上游，合并候选更新，运行 macOS 专项和上游 Linux 完整单元测试，通过后发布 `jace-<完整提交 SHA>` 标签对应的二进制及校验清单。合并冲突或测试失败时，上一版发行物继续可用。
 
-下方功能说明、截图及上游安装方式沿用 SaladDay 项目文档。感谢 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 和 [farion1231/cc-switch](https://github.com/farion1231/cc-switch) 的维护者。[上游更新日志](CHANGELOG.md)。
+下方功能说明、截图及其他功能说明沿用 SaladDay 项目文档。感谢 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 和 [farion1231/cc-switch](https://github.com/farion1231/cc-switch) 的维护者。[上游更新日志](CHANGELOG.md)。
 
 ---
 
@@ -239,142 +251,9 @@ cc-switch --app pi provider list        # 管理 Pi 供应商
 
 ---
 
-## 📥 上游安装方式参考
+## 📥 安装参考
 
-以下安装命令使用 SaladDay 上游发行渠道。安装 Jace 请使用前面的专用安装步骤。
-
-### 方法 1：快速安装
-
-macOS / Linux：
-
-```bash
-curl -fsSL https://github.com/SaladDay/cc-switch-cli/releases/latest/download/install.sh | bash
-```
-
-默认安装到 `~/.local/bin`。设置 `CC_SWITCH_INSTALL_DIR` 可自定义安装目录。
-
-- 如果目标文件已存在，安装脚本会在 TTY 中提示确认；在非交互环境中，只有设置 `CC_SWITCH_FORCE=1` 才会覆盖。
-- Linux 的 auto 模式固定使用静态 musl 构建，不会回退到 glibc。仅在明确需要且系统兼容时设置 `CC_SWITCH_LINUX_LIBC=glibc`。
-
-Windows（PowerShell，无需管理员权限）：
-
-```powershell
-irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-默认将 `cc-switch.exe` 安装到 `%LOCALAPPDATA%\cc-switch`，并把该目录加入用户级 PATH。`CC_SWITCH_INSTALL_DIR` 和 `CC_SWITCH_FORCE` 的用法与上面相同，`CC_SWITCH_VERSION` 可安装指定版本。请在 PowerShell 中先设置再运行命令，例如不经确认直接覆盖，或固定版本：
-
-```powershell
-$env:CC_SWITCH_FORCE = '1'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-$env:CC_SWITCH_VERSION = 'v5.11.4'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-这些变量会在当前 PowerShell 会话中一直生效；关闭窗口，或运行 `Remove-Item Env:CC_SWITCH_FORCE`（或 `Env:CC_SWITCH_VERSION`）即可清除。
-
-如果之前把 `cc-switch.exe` 复制到了 `C:\Windows\System32`，请删除那份副本（需要在管理员终端中操作），否则它会优先于新安装的版本被调用。
-
-<details>
-<summary>手动安装</summary>
-
-#### macOS
-
-```bash
-# 下载 Universal Binary（推荐，支持 Apple Silicon + Intel）
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-darwin-universal.tar.gz
-
-# 解压
-tar -xzf cc-switch-cli-darwin-universal.tar.gz
-
-# 添加执行权限
-chmod +x cc-switch
-
-# 移动到 PATH
-sudo mv cc-switch /usr/local/bin/
-
-# 如遇 "无法验证开发者" 提示
-xattr -cr /usr/local/bin/cc-switch
-```
-
-#### Linux (x64)
-
-```bash
-# 下载
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-x64-musl.tar.gz
-
-# 解压
-tar -xzf cc-switch-cli-linux-x64-musl.tar.gz
-
-# 添加执行权限
-chmod +x cc-switch
-
-# 移动到 PATH
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Linux (ARM64)
-
-```bash
-# 适用于树莓派或 ARM 服务器
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-cli-linux-arm64-musl.tar.gz
-chmod +x cc-switch
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# 下载 zip 文件
-# https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-windows-x64.zip
-
-# 解压后将 cc-switch.exe 放到用户级 PATH 中的目录（例如 %LOCALAPPDATA%\cc-switch），或者直接运行
-.\cc-switch.exe
-```
-
-</details>
-
-### 方法 2：使用 Homebrew 安装
-
-如果你在使用 Homebrew，可以直接通过 Homebrew 安装 cc-switch。
-
-```bash
-brew install cc-switch-cli
-```
-
-更新：
-
-```bash
-brew upgrade cc-switch-cli
-```
-
-请注意，如果你通过 Homebrew 安装了 cc-switch，请避免使用 cc-switch 内置的更新功能，因为这会影响 Homebrew 自身的升级功能。
-
-### 方法 3：从源码构建
-
-**前提条件：**
-- [rustup](https://rustup.rs/) 会使用 [`src-tauri/rust-toolchain.toml`](src-tauri/rust-toolchain.toml) 中指定的 Rust 版本。
-- Windows 上请使用 MSVC Rust 工具链，并安装 Visual Studio C++ 生成工具。
-
-**构建：**
-```bash
-git clone https://github.com/saladday/cc-switch-cli.git
-cd cc-switch-cli/src-tauri
-cargo build --release
-
-# 二进制位置：./target/release/cc-switch
-```
-
-在 macOS/Linux 上，将可执行文件安装到系统目录：
-
-```bash
-sudo cp target/release/cc-switch /usr/local/bin/
-```
-
-在 Windows 上，可直接在 PowerShell 中运行构建产物：
-
-```powershell
-.\target\release\cc-switch.exe --version
-```
+原版安装渠道请访问 [SaladDay 上游安装文档](https://github.com/SaladDay/cc-switch-cli/blob/main/README_ZH.md#-安装)。如需构建 Jace 源码，执行 `git clone --branch hubery/main https://github.com/HouJia/cc-switch-cli.git`，进入 `src-tauri/` 后运行 `cargo build --release`。
 
 ---
 
@@ -613,9 +492,10 @@ cc-switch completions fish                 # 其他 shell 继续走 raw generate
 cc-switch env check                  # 检查环境冲突
 cc-switch env list                   # 列出环境变量
 
-# 自更新（仅适用于上游版本）
-cc-switch update                     # 更新到最新版本
-cc-switch update --version vX.Y.Z    # 更新到指定版本
+# Jace 自更新
+cc-switch update
+cc-switch update --check
+cc-switch update --version jace-<完整提交SHA>
 ```
 
 自动安装 / 激活当前只支持 `bash` 和 `zsh`。其他 shell 仍然可以通过 raw generator 路径使用，例如 `cc-switch completions fish`。

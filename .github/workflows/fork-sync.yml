@@ -71,7 +71,7 @@ jobs:
           candidate=$(git rev-parse HEAD)
           tag="jace-$candidate"
           needed=true
-          if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64"]))) | .isDraft' | grep -qx false; then
+          if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64", "install.sh", "install.ps1", "checksums.txt", "cc-switch-cli-darwin-arm64.tar.gz", "cc-switch-cli-darwin-x64.tar.gz", "cc-switch-cli-windows-x64.zip", "cc-switch-cli-linux-x64-musl.tar.gz", "cc-switch-cli-linux-x64.tar.gz", "cc-switch-cli-linux-arm64-musl.tar.gz", "cc-switch-cli-linux-arm64.tar.gz"]))) | .isDraft' | grep -qx false; then
             needed=false
           fi
           toolchain=$(awk -F '"' '/^channel / {print $2; exit}' src-tauri/rust-toolchain.toml)
@@ -94,6 +94,8 @@ jobs:
       - name: Test and build candidate
         if: steps.prepare.outputs.needed == 'true'
         working-directory: src-tauri
+        env:
+          CARGO_JACE_COMMIT: ${{ steps.prepare.outputs.candidate }}
         run: |
           set -euo pipefail
           sandbox_home=$(mktemp -d)
@@ -119,6 +121,8 @@ jobs:
           payload="$RUNNER_TEMP/ccs-fork-payload"
           mkdir -p "$payload"
           cp src-tauri/target/aarch64-apple-darwin/release/cc-switch "$payload/cc-switch-darwin-arm64"
+          tar -czf "$payload/cc-switch-cli-darwin-arm64.tar.gz" -C src-tauri/target/aarch64-apple-darwin/release cc-switch
+          cp install.sh install.ps1 "$payload/"
           "$payload/cc-switch-darwin-arm64" --version | grep -F 'Jace fork'
           "$payload/cc-switch-darwin-arm64" -a claude provider --help | grep -F desktop
           if [[ "$CANDIDATE" != "$BASE" ]]; then
@@ -139,6 +143,138 @@ jobs:
         with:
           name: fork-sync-payload-${{ github.run_id }}
           path: ${{ runner.temp }}/ccs-fork-payload
+          if-no-files-found: error
+          retention-days: 7
+
+  build-platforms:
+    needs: [mirror, build]
+    if: needs.build.outputs.needed == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin-x64
+            target: x86_64-apple-darwin
+            binary: cc-switch
+            cross: false
+          - os: windows-2022
+            platform: windows-x64
+            target: x86_64-pc-windows-msvc
+            binary: cc-switch.exe
+            cross: false
+          - os: ubuntu-22.04
+            platform: linux-x64-musl
+            target: x86_64-unknown-linux-musl
+            binary: cc-switch
+            cross: true
+          - os: ubuntu-22.04
+            platform: linux-x64
+            target: x86_64-unknown-linux-gnu
+            binary: cc-switch
+            cross: false
+          - os: ubuntu-22.04
+            platform: linux-arm64-musl
+            target: aarch64-unknown-linux-musl
+            binary: cc-switch
+            cross: true
+          - os: ubuntu-22.04
+            platform: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            binary: cc-switch
+            cross: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-sync-payload-${{ github.run_id }}
+          path: ${{ runner.temp }}/ccs-fork-payload
+      - id: candidate
+        shell: bash
+        env:
+          BASE: ${{ needs.build.outputs.base }}
+          CANDIDATE: ${{ needs.build.outputs.candidate }}
+          UPSTREAM: ${{ needs.mirror.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "$UPSTREAM"
+          test "$(git rev-parse HEAD)" = "$BASE"
+          if [[ "$CANDIDATE" != "$BASE" ]]; then
+            git bundle verify "$RUNNER_TEMP/ccs-fork-payload/candidate.bundle"
+            git fetch "$RUNNER_TEMP/ccs-fork-payload/candidate.bundle" refs/heads/ccs-sync-candidate:refs/heads/ccs-sync-candidate
+            git switch --detach "$CANDIDATE"
+          fi
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE"
+          git merge-base --is-ancestor "$UPSTREAM" "$CANDIDATE"
+          toolchain=$(awk -F '"' '/^channel / {print $2; exit}' src-tauri/rust-toolchain.toml)
+          [[ "$toolchain" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.candidate.outputs.toolchain }}
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: jace-${{ matrix.target }}
+      - name: Install cross
+        if: matrix.cross
+        run: cargo install cross --git https://github.com/cross-rs/cross
+      - name: Linux native dependencies
+        if: matrix.platform == 'linux-x64'
+        run: sudo apt-get install -y build-essential pkg-config libssl-dev
+      - name: Build candidate
+        shell: bash
+        working-directory: src-tauri
+        env:
+          CARGO_JACE_COMMIT: ${{ needs.build.outputs.candidate }}
+          TARGET: ${{ matrix.target }}
+          USE_CROSS: ${{ matrix.cross }}
+        run: |
+          set -euo pipefail
+          if [[ "$USE_CROSS" == true ]]; then
+            cross build --locked --release --target "$TARGET" --bin cc-switch
+          else
+            cargo build --locked --release --target "$TARGET" --bin cc-switch
+          fi
+      - name: Package candidate binary
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+          BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jace-platform"
+          binary="src-tauri/target/$TARGET/release/$BINARY"
+          if [[ "$PLATFORM" == windows-x64 || "$PLATFORM" == linux-x64 || "$PLATFORM" == linux-x64-musl ]]; then
+            "$binary" --version | grep -F 'Jace fork'
+          fi
+          python_cmd=python3
+          if [[ "$PLATFORM" == windows-x64 ]]; then python_cmd=python; fi
+          "$python_cmd" - "$binary" "$RUNNER_TEMP/jace-platform" "$PLATFORM" <<'PY'
+          import sys, tarfile, zipfile
+          from pathlib import Path
+          binary, out = Path(sys.argv[1]), Path(sys.argv[2])
+          platform = sys.argv[3]
+          if platform == 'windows-x64':
+              with zipfile.ZipFile(out / f'cc-switch-cli-{platform}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+                  archive.write(binary, binary.name)
+          else:
+              with tarfile.open(out / f'cc-switch-cli-{platform}.tar.gz', 'w:gz') as archive:
+                  archive.add(binary, arcname=binary.name)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jace-platform-${{ matrix.platform }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/jace-platform
           if-no-files-found: error
           retention-days: 7
 
@@ -196,9 +332,10 @@ jobs:
           export RUST_TEST_THREADS=1
           cargo test --locked --lib
           cargo test --locked --bin cc-switch
+          cargo test --locked --test install_script
 
   publish:
-    needs: [mirror, build, test]
+    needs: [mirror, build, build-platforms, test]
     if: needs.build.outputs.needed == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -212,6 +349,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: fork-sync-payload-${{ github.run_id }}
+          path: ${{ runner.temp }}/ccs-fork-payload
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jace-platform-*-${{ github.run_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/ccs-fork-payload
       - name: Verify and publish tested revision
         env:
@@ -244,6 +386,18 @@ jobs:
           assert manifest['platform'] == 'darwin-arm64' and manifest['binary'] == 'cc-switch-darwin-arm64'
           assert manifest['sha256'] == hashlib.sha256((payload / manifest['binary']).read_bytes()).hexdigest()
           PY
+          git show "$CANDIDATE:install.sh" | cmp - "$payload/install.sh"
+          git show "$CANDIDATE:install.ps1" | cmp - "$payload/install.ps1"
+          assets=(cc-switch-darwin-arm64 release-manifest.json install.sh install.ps1
+                  cc-switch-cli-darwin-arm64.tar.gz cc-switch-cli-darwin-x64.tar.gz
+                  cc-switch-cli-windows-x64.zip cc-switch-cli-linux-x64-musl.tar.gz
+                  cc-switch-cli-linux-x64.tar.gz cc-switch-cli-linux-arm64-musl.tar.gz
+                  cc-switch-cli-linux-arm64.tar.gz)
+          # The Mac/Windows/Linux archives and scripts are checksummed together.
+          (cd "$payload" && sha256sum "${assets[@]}" > checksums.txt)
+          assets+=(checksums.txt)
+          release_files=()
+          for asset in "${assets[@]}"; do release_files+=("$payload/$asset"); done
           git push origin "$CANDIDATE:refs/heads/hubery/main"
           tag="jace-$CANDIDATE"
           observed=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
@@ -255,9 +409,47 @@ jobs:
           fi
           if gh release view "$tag" --json isDraft --jq .isDraft; then
             test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
-            gh release upload "$tag" "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64" --clobber
+            gh release upload "$tag" "${release_files[@]}" --clobber
             gh release edit "$tag" --draft=false --latest
           else
-            gh release create "$tag" --verify-tag --latest --title "CC Switch CLI · Jace ${CANDIDATE:0:12}" --notes "Tested fork commit $CANDIDATE, upstream $UPSTREAM." "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64"
+            gh release create "$tag" --verify-tag --latest --title "CC Switch CLI · Jace ${CANDIDATE:0:12}" --notes "Tested fork commit $CANDIDATE, upstream $UPSTREAM." "${release_files[@]}"
           fi
           gh release view "$tag" --json tagName,isDraft,assets,url
+
+  install-smoke:
+    needs: [mirror, build, build-platforms, test, publish]
+    if: needs.build.outputs.needed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-22.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Install published Jace release and check native update (macOS/Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          CC_SWITCH_VERSION: jace-${{ needs.build.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          export CC_SWITCH_INSTALL_DIR="$RUNNER_TEMP/jace-install"
+          curl -fsSL "https://github.com/HouJia/cc-switch-cli/releases/download/$CC_SWITCH_VERSION/install.sh" | bash
+          "$CC_SWITCH_INSTALL_DIR/cc-switch" --version | grep -F 'Jace fork'
+          "$CC_SWITCH_INSTALL_DIR/cc-switch" update --check --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isAlreadyLatest"] and d["targetTag"] == __import__("os").environ["CC_SWITCH_VERSION"]'
+          "$CC_SWITCH_INSTALL_DIR/cc-switch" update
+      - name: Install published Jace release and check native update (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CC_SWITCH_VERSION: jace-${{ needs.build.outputs.candidate }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:CC_SWITCH_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'jace-install'
+          $url = "https://github.com/HouJia/cc-switch-cli/releases/download/$env:CC_SWITCH_VERSION/install.ps1"
+          Invoke-RestMethod -Uri $url | Invoke-Expression
+          $binary = Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch.exe'
+          if ((& $binary --version) -notmatch 'Jace fork') { throw 'Unexpected version' }
+          $check = (& $binary update --check --json | ConvertFrom-Json)
+          if (-not $check.isAlreadyLatest -or $check.targetTag -ne $env:CC_SWITCH_VERSION) { throw 'Wrong release tag' }
+          & $binary update
+          if ($LASTEXITCODE -ne 0) { throw 'Native update failed' }

@@ -820,3 +820,16 @@ fn verify_minisign_signature_accepts_valid_signature() {
 
     verify_minisign_signature(payload, &signature, &public_key).expect("signature should verify");
 }
+
+#[test]
+fn jace_release_tags_require_a_full_commit_sha() {
+    assert!(validate_jace_tag("jace-0123456789abcdef0123456789abcdef01234567").is_ok());
+    for tag in [
+        "v5.13.0",
+        "jace-nope",
+        "jace-0123456789abcdef0123456789abcdef0123456/",
+        "jace-0123456789ABCDEF0123456789ABCDEF01234567",
+    ] {
+        assert!(validate_jace_tag(tag).is_err(), "accepted {tag}");
+    }
+}

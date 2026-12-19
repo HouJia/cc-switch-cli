@@ -56,8 +56,6 @@ Desktop links are stored as optional provider metadata. Older or unmodified CC S
 
 The Jace edition follows SaladDay's upstream `main` on its own `main` branch.
 The `hubery/main` branch carries the shared-provider extension, tests, and
-independent release workflow. Tested macOS ARM64 binaries and commit/SHA256
-manifests are available from [Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
-See the [README](../README.md#install-or-update-jace) for public installation and
-update instructions. The inherited upstream self-updater is disabled in the
-Jace edition to keep linked records on the compatible release channel.
+independent release workflow. Tested macOS, Linux and Windows binaries and SHA256 checksums are available from [Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
+See the [README](../README.md#one-command-installation-and-updating) for public installation and
+update instructions. The native updater follows Jace releases and verifies artifacts; linked Desktop records remain on the compatible release channel.

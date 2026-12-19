@@ -19,9 +19,14 @@ use crate::error::AppError;
 
 const PERSONAL_FORK: bool = true;
 const FORK_UPDATE_MESSAGE: &str =
-    "Jace fork: run ccs update in your terminal to install a verified fork release.";
+    "Jace fork: this installation is managed by an external version manager. Update through that manager.";
+const JACE_REPO_URL: &str = "https://github.com/HouJia/cc-switch-cli";
 
-const REPO_URL: &str = env!("CARGO_PKG_REPOSITORY");
+const REPO_URL: &str = if PERSONAL_FORK {
+    JACE_REPO_URL
+} else {
+    env!("CARGO_PKG_REPOSITORY")
+};
 const BINARY_NAME: &str = "cc-switch";
 const CHECKSUMS_FILE_NAME: &str = "checksums.txt";
 const LATEST_MANIFEST_FILE_NAME: &str = "latest.json";
@@ -140,11 +145,108 @@ impl ResolvedRelease {
 }
 
 pub fn execute(cmd: UpdateCommand) -> Result<(), AppError> {
+    let runtime = create_runtime()?;
     if PERSONAL_FORK {
+        runtime.block_on(execute_jace(cmd))
+    } else {
+        runtime.block_on(execute_async(cmd))
+    }
+}
+
+fn validate_jace_tag(tag: &str) -> Result<(), AppError> {
+    let sha = tag.strip_prefix("jace-").unwrap_or("");
+    if sha.len() != 40
+        || !sha
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(AppError::Message(
+            "Use a Jace release tag (jace-<40-character commit SHA>).".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn installed_jace_tag() -> String {
+    option_env!("CARGO_JACE_COMMIT")
+        .map(|sha| format!("jace-{sha}"))
+        .unwrap_or_else(|| "Jace source build".to_string())
+}
+
+fn ensure_jace_self_update_allowed() -> Result<(), AppError> {
+    let managed = std::env::var_os("CC_SWITCH_EXTERNAL_UPDATE_MANAGER").is_some()
+        || std::env::current_exe()
+            .ok()
+            .zip(dirs::home_dir())
+            .is_some_and(|(exe, home)| {
+                exe.starts_with(home.join(".local/share/cc-switch-fork/versions"))
+            });
+    if managed || is_homebrew_install() {
         return Err(AppError::Message(FORK_UPDATE_MESSAGE.to_string()));
     }
-    let runtime = create_runtime()?;
-    runtime.block_on(execute_async(cmd))
+    Ok(())
+}
+
+async fn jace_release(
+    client: &reqwest::Client,
+    version: Option<&str>,
+) -> Result<ReleaseInfo, AppError> {
+    let tag = match version {
+        Some(tag) => tag.to_string(),
+        None => fetch_latest_release_tag(client, JACE_REPO_URL).await?,
+    };
+    validate_jace_tag(&tag)?;
+    let release = fetch_release_by_tag(client, JACE_REPO_URL, &tag).await?;
+    if release.tag_name != tag {
+        return Err(AppError::Message(
+            "Jace release did not match the requested tag.".into(),
+        ));
+    }
+    let download_prefix = format!("{JACE_REPO_URL}/releases/download/{tag}/");
+    if release
+        .assets
+        .iter()
+        .any(|asset| !asset.browser_download_url.starts_with(&download_prefix))
+    {
+        return Err(AppError::Message(
+            "Jace release contains an unexpected asset URL.".into(),
+        ));
+    }
+    Ok(release)
+}
+
+fn replace_jace_binary(archive: &Path) -> Result<(), AppError> {
+    let binary = extract_binary(archive)?;
+    let result = std::process::Command::new(&binary)
+        .arg("--version")
+        .output()
+        .map_err(|e| AppError::io(&binary, e))?;
+    if !result.status.success() || !String::from_utf8_lossy(&result.stdout).contains("(Jace fork)")
+    {
+        return Err(AppError::Message(
+            "The extracted binary does not identify the Jace edition.".into(),
+        ));
+    }
+    replace_current_binary(&binary)
+}
+
+async fn execute_jace(cmd: UpdateCommand) -> Result<(), AppError> {
+    if cmd.check {
+        return check_only(cmd.json).await;
+    }
+    ensure_jace_self_update_allowed()?;
+    let client = create_http_client()?;
+    let release = jace_release(&client, cmd.version.as_deref()).await?;
+    if installed_jace_tag() == release.tag_name {
+        println!("Already on latest Jace release: {}", release.tag_name);
+        return Ok(());
+    }
+    println!("Updating to {}", release.tag_name);
+    let (downloaded, _) =
+        download_legacy_release_asset(&client, &release.tag_name, Some(&release), None).await?;
+    replace_jace_binary(&downloaded.archive_path)?;
+    println!("Updated successfully to {}", release.tag_name);
+    Ok(())
 }
 
 async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
@@ -549,11 +651,15 @@ fn release_asset_candidates_for_platform(
 }
 
 fn current_release_asset_candidates() -> Result<Vec<String>, AppError> {
-    release_asset_candidates_for_platform(
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        linux_libc_preference()?,
-    )
+    let preference = if PERSONAL_FORK
+        && cfg!(all(target_os = "linux", target_env = "gnu"))
+        && std::env::var_os("CC_SWITCH_LINUX_LIBC").is_none()
+    {
+        LinuxLibcPreference::Glibc
+    } else {
+        linux_libc_preference()?
+    };
+    release_asset_candidates_for_platform(std::env::consts::OS, std::env::consts::ARCH, preference)
 }
 
 fn select_release_asset_from_candidates<'a>(
@@ -1336,7 +1442,17 @@ pub(crate) struct UpdateCheckInfo {
 
 pub(crate) async fn check_for_update() -> Result<UpdateCheckInfo, AppError> {
     if PERSONAL_FORK {
-        return Err(AppError::Message(FORK_UPDATE_MESSAGE.to_string()));
+        ensure_jace_self_update_allowed()?;
+        let client = create_http_client()?;
+        let release = jace_release(&client, None).await?;
+        let current_version = installed_jace_tag();
+        return Ok(UpdateCheckInfo {
+            is_already_latest: current_version == release.tag_name,
+            current_version,
+            target_tag: release.tag_name,
+            is_downgrade: false,
+            is_homebrew_managed: false,
+        });
     }
     check_for_update_from_repo(REPO_URL).await
 }
@@ -1381,7 +1497,13 @@ pub(crate) async fn download_and_apply(
     on_progress: impl Fn(u64, Option<u64>),
 ) -> Result<(), AppError> {
     if PERSONAL_FORK {
-        return Err(AppError::Message(FORK_UPDATE_MESSAGE.to_string()));
+        ensure_jace_self_update_allowed()?;
+        let client = create_http_client()?;
+        let release = jace_release(&client, Some(target_tag)).await?;
+        let (downloaded, _) =
+            download_legacy_release_asset(&client, target_tag, Some(&release), Some(&on_progress))
+                .await?;
+        return replace_jace_binary(&downloaded.archive_path);
     }
     // Same brew-prefix guard as the CLI path (see execute_async).
     if is_homebrew_install() {

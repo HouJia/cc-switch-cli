@@ -5,7 +5,7 @@
 **Manage Claude Code, Codex, Gemini, OpenCode, Hermes, OpenClaw, and Pi from one interactive TUI or scriptable CLI.**
 
 [![Version](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20ARM64-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -43,9 +43,9 @@ flowchart LR
 | Claude Desktop provider selection (macOS) | Managed separately in the native app | Link an existing native profile to a Claude provider card |
 | Switching a linked provider | Separate Code and Desktop selections | Global CLI or TUI switch coordinates both clients |
 | Gateway and models | Configure each client in its own format | Optional sharing of a compatible direct Anthropic gateway and explicit model menu, with native profile fields preserved |
-| Releases | Upstream platforms, installers and update channels | Independently tested macOS ARM64 releases with commit and SHA256 manifest |
+| Releases | Upstream platforms, installers and update channels | Independent macOS, Linux and Windows releases with SHA256 checksums |
 
-**Choose Jace** if you use Claude Code and Claude Desktop on macOS, switch providers frequently, or want to manage both through terminal commands and scripts. **Choose the [upstream CLI](https://github.com/SaladDay/cc-switch-cli)** if you mainly use CLI clients, prefer the upstream release/installation workflow, or need prebuilt Windows or Linux packages. For graphical provider management, [CC Switch desktop](https://github.com/farion1231/cc-switch) is also available.
+**Choose Jace** if you use Claude Code and Claude Desktop on macOS, switch providers frequently, or want to manage both through terminal commands and scripts. **Choose the [upstream CLI](https://github.com/SaladDay/cc-switch-cli)** if you mainly use CLI clients, prefer the upstream release/installation workflow, or prefer its package-manager integration. For graphical provider management, [CC Switch desktop](https://github.com/farion1231/cc-switch) is also available.
 
 ### Try the additional commands
 
@@ -60,25 +60,37 @@ cc-switch -a claude provider desktop status
 
 Profile linking preserves desktop-specific credentials, models and policies. The optional `--share-gateway` mode is for a static direct Anthropic gateway whose provider permits both clients. Temporary `cc-switch start claude ...` sessions remain independent of the global Desktop selection. A linked provider cannot be hot-switched through local proxy takeover. See [Claude Desktop linking, shared gateways, safety and recovery](docs/claude-desktop-shared.md) for detailed commands and limitations. Back up existing configuration before linking; older unmodified managers may discard the additional link metadata when rewriting providers.
 
-### Install or update Jace
+### One-command installation and updating
 
-[Jace releases](https://github.com/HouJia/cc-switch-cli/releases/latest) currently provide a tested macOS ARM64 binary and its `release-manifest.json`. Download both assets from the same release. In the download directory, run `shasum -a 256 cc-switch-darwin-arm64` and compare the result with the manifest's `sha256` field. If they match, install the binary in a dedicated directory:
+**macOS (Apple Silicon / Intel) and Linux (x64 / ARM64):**
 
 ```sh
-install_dir="$HOME/.local/share/cc-switch-jace/bin"
-mkdir -p "$install_dir"
-install -m 755 cc-switch-darwin-arm64 "$install_dir/cc-switch"
-export PATH="$install_dir:$PATH"
-cc-switch --version
+curl -fsSL https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.sh | bash
 ```
 
-The version output ends with `(Jace fork)` and the TUI title reads `cc-switch · Jace`. This PATH change applies to the current shell. For newer Jace versions, repeat the download, verification and installation steps using a newer [Jace release](https://github.com/HouJia/cc-switch-cli/releases). The inherited self-updater is disabled in this edition. The maintainer's local `ccs fork-status`, `ccs fork-check`, `ccs fork-sync` and `ccs update` commands are supplied by a separate local management wrapper; the published binary supports the native `provider desktop` commands shown above.
+**Windows (x64, PowerShell):**
+
+```powershell
+irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
+```
+
+The installer selects the platform, downloads the matching Jace release, verifies SHA256 and the Jace build marker, and installs `cc-switch` in your user directory (`~/.local/bin` on macOS/Linux, `%LOCALAPPDATA%/cc-switch` on Windows). An existing binary is protected by the installer confirmation. The installer adds the user directory to supported shell profiles when needed; open a new terminal if the current shell cannot find the executable.
+
+**Upgrade after installation:**
+
+```sh
+cc-switch update
+```
+
+The built-in updater uses Jace releases and verifies the selected artifact. `cc-switch update --check` checks for updates, and `cc-switch update --version jace-<full-commit-SHA>` selects a specific Jace release. Re-running the original installation command also works. Linux defaults to musl; set `CC_SWITCH_LINUX_LIBC=glibc` when required by your environment. The version output includes `(Jace fork)` and the TUI title is `cc-switch · Jace`.
+
+The desktop-link extension is available on macOS; Windows and Linux provide inherited CLI functionality and Jace version identification and updates. Homebrew currently provides the upstream package; Jace uses the installer and native updater above. View [all Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
 
 ### How the fork stays current
 
 `main` tracks SaladDay's upstream branch. `hubery/main` contains the Jace changes and is the default branch of this repository. [GitHub Actions](.github/workflows/fork-sync.yml) checks upstream daily, merges its updates into a candidate, validates macOS-specific behavior and the upstream Linux unit tests, then publishes a `jace-<commit SHA>` release with the tested binary and its manifest. Failed tests or merge conflicts leave the previous release available.
 
-The remaining features, screenshots and upstream installation documentation below are inherited from SaladDay's project. Credits: [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) and [farion1231/cc-switch](https://github.com/farion1231/cc-switch). See the [upstream changelog](CHANGELOG.md).
+The remaining features, screenshots and other documentation below are inherited from SaladDay's project. Credits: [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) and [farion1231/cc-switch](https://github.com/farion1231/cc-switch). See the [upstream changelog](CHANGELOG.md).
 
 ---
 
@@ -239,138 +251,9 @@ See the "Features" section for full command list.
 
 ---
 
-## 📥 Upstream installation reference
+## 📥 Installation reference
 
-These installer commands select the upstream SaladDay edition. For Jace, use the dedicated installation steps above.
-
-### Method 1: Quick Install
-
-macOS / Linux:
-
-```bash
-curl -fsSL https://github.com/SaladDay/cc-switch-cli/releases/latest/download/install.sh | bash
-```
-
-This installs `cc-switch` to `~/.local/bin`. Set `CC_SWITCH_INSTALL_DIR` to change the target directory.
-
-- If the target already exists, the installer prompts in TTY and refuses to overwrite in non-interactive shells unless `CC_SWITCH_FORCE=1` is set.
-- On Linux, auto mode uses the static musl build and never falls back to glibc. Set `CC_SWITCH_LINUX_LIBC=glibc` only when you explicitly need a compatible glibc build.
-
-Windows (PowerShell, no administrator rights needed):
-
-```powershell
-irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-This installs `cc-switch.exe` to `%LOCALAPPDATA%\cc-switch` and adds that directory to your user PATH. `CC_SWITCH_INSTALL_DIR` and `CC_SWITCH_FORCE` work the same way as above, and `CC_SWITCH_VERSION` installs a specific release. Set them in PowerShell before running the command, for example to overwrite without prompting or to pin a version:
-
-```powershell
-$env:CC_SWITCH_FORCE = '1'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-$env:CC_SWITCH_VERSION = 'v5.11.4'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-These variables stay set for the rest of the PowerShell session; close the window or run `Remove-Item Env:CC_SWITCH_FORCE` (or `Env:CC_SWITCH_VERSION`) to clear them.
-
-If you previously copied `cc-switch.exe` into `C:\Windows\System32`, delete that copy (from an administrator terminal); otherwise it takes precedence over the new install.
-
-<details>
-<summary>Manual Installation</summary>
-
-#### macOS
-
-```bash
-# Download Universal Binary (recommended, supports Apple Silicon + Intel)
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-darwin-universal.tar.gz
-
-# Extract
-tar -xzf cc-switch-cli-darwin-universal.tar.gz
-
-# Add execute permission
-chmod +x cc-switch
-
-# Move to PATH
-sudo mv cc-switch /usr/local/bin/
-
-# If you encounter "cannot be verified" warning
-xattr -cr /usr/local/bin/cc-switch
-```
-
-#### Linux (x64)
-
-```bash
-# Download
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-x64-musl.tar.gz
-
-# Extract
-tar -xzf cc-switch-cli-linux-x64-musl.tar.gz
-
-# Add execute permission
-chmod +x cc-switch
-
-# Move to PATH
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Linux (ARM64)
-
-```bash
-# For Raspberry Pi or ARM servers
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-cli-linux-arm64-musl.tar.gz
-chmod +x cc-switch
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# Download the zip file
-# https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-windows-x64.zip
-
-# After extracting, put cc-switch.exe in a folder on your user PATH, such as %LOCALAPPDATA%\cc-switch, or run it directly
-.\cc-switch.exe
-```
-
-</details>
-
-### Method 2: Install via Homebrew
-If you are using Homebrew on your machine, you can use Homebrew to install cc-switch.
-```
-brew install cc-switch-cli
-```
-
-Update:
-```
-brew upgrade cc-switch-cli
-```
-If you installed cc-switch via Homebrew, please use Homebrew to upgrade cc-switch, instead of the built-in update feature, as this breaks Homebrew formulae’s own upgrade functionality.
-
-### Method 3: Build from Source
-
-**Prerequisites:**
-- [Rustup](https://rustup.rs/) selects the Rust version pinned in [`src-tauri/rust-toolchain.toml`](src-tauri/rust-toolchain.toml).
-- On Windows, use the MSVC Rust toolchain with the Visual Studio C++ Build Tools.
-
-**Build:**
-```bash
-git clone https://github.com/saladday/cc-switch-cli.git
-cd cc-switch-cli/src-tauri
-cargo build --release
-
-# Binary location: ./target/release/cc-switch
-```
-
-On macOS/Linux, install the binary to a system bin directory:
-
-```bash
-sudo cp target/release/cc-switch /usr/local/bin/
-```
-
-On Windows, run the built executable directly from PowerShell:
-
-```powershell
-.\target\release\cc-switch.exe --version
-```
+For the original SaladDay edition, see its own [installation documentation](https://github.com/SaladDay/cc-switch-cli#-installation). Jace source builds use `git clone --branch hubery/main https://github.com/HouJia/cc-switch-cli.git`, then `cargo build --release` from `src-tauri/`.
 
 ---
 
@@ -610,9 +493,10 @@ cc-switch completions fish                 # Raw generation still works for non-
 cc-switch env check                  # Check for environment conflicts
 cc-switch env list                   # List environment variables
 
-# Self-update (upstream edition only)
-cc-switch update                     # Update to latest release
-cc-switch update --version vX.Y.Z    # Update to a specific version
+# Jace self-update
+cc-switch update
+cc-switch update --check
+cc-switch update --version jace-<full-commit-SHA>
 ```
 
 Automated install/activation currently targets `bash` and `zsh` only. Other shells remain available through the raw generator path, for example `cc-switch completions fish`.
