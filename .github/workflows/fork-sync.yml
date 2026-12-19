@@ -103,7 +103,8 @@ jobs:
           export XDG_CONFIG_HOME="$sandbox_home/.config" XDG_RUNTIME_DIR="$sandbox_home/.runtime" XDG_STATE_HOME="$sandbox_home/.state"
           export CC_SWITCH_ENFORCE_TEST_SANDBOX=1 RUST_TEST_THREADS=1
           cargo fmt --check
-          cargo test --locked --lib
+          cargo test --locked --lib services::provider::claude_desktop::tests
+          cargo test --locked --lib cli::tui::ui::tests::header_
           cargo test --locked --test claude_desktop_shared
           cargo check --locked --lib --no-default-features
           cargo build --locked --release --target aarch64-apple-darwin --bin cc-switch
@@ -141,8 +142,63 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  test:
     needs: [mirror, build]
+    if: needs.build.outputs.needed == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-sync-payload-${{ github.run_id }}
+          path: ${{ runner.temp }}/ccs-fork-payload
+      - id: candidate
+        env:
+          BASE: ${{ needs.build.outputs.base }}
+          CANDIDATE: ${{ needs.build.outputs.candidate }}
+          UPSTREAM: ${{ needs.mirror.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "$UPSTREAM"
+          test "$(git rev-parse HEAD)" = "$BASE"
+          if [[ "$CANDIDATE" != "$BASE" ]]; then
+            git bundle verify "$RUNNER_TEMP/ccs-fork-payload/candidate.bundle"
+            git fetch "$RUNNER_TEMP/ccs-fork-payload/candidate.bundle" refs/heads/ccs-sync-candidate:refs/heads/ccs-sync-candidate
+            git switch --detach "$CANDIDATE"
+          fi
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE"
+          git merge-base --is-ancestor "$UPSTREAM" "$CANDIDATE"
+          toolchain=$(awk -F '"' '/^channel / {print $2; exit}' src-tauri/rust-toolchain.toml)
+          [[ "$toolchain" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.candidate.outputs.toolchain }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: unit-tests
+      - name: Full upstream test suite on its supported CI platform
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          sandbox_home=$(mktemp -d)
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export HOME="$sandbox_home" USERPROFILE="$sandbox_home"
+          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch" CLAUDE_CONFIG_DIR="$sandbox_home/.claude" CODEX_HOME="$sandbox_home/.codex"
+          export XDG_CONFIG_HOME="$sandbox_home/.config" XDG_RUNTIME_DIR="$sandbox_home/.runtime" XDG_STATE_HOME="$sandbox_home/.state"
+          export RUST_TEST_THREADS=1
+          cargo test --locked --lib
+          cargo test --locked --bin cc-switch
+
+  publish:
+    needs: [mirror, build, test]
     if: needs.build.outputs.needed == 'true'
     runs-on: ubuntu-latest
     permissions:
