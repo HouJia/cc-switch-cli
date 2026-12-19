@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -14,11 +15,16 @@ fn read(path: &Path) -> Value {
 }
 
 fn run(home: &Path, args: &[&str], success: bool) -> String {
+    let path = std::env::join_paths(std::iter::once(home.join("bin")).chain(
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
+    ))
+    .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_cc-switch"))
         .args(["-a", "claude"])
         .args(args)
         .current_dir(home)
         .env("HOME", home)
+        .env("PATH", path)
         .env("CC_SWITCH_TEST_HOME", home)
         .env("CC_SWITCH_ENFORCE_TEST_SANDBOX", "1")
         .env("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"))
@@ -78,6 +84,11 @@ fn status(home: &Path) -> Value {
 fn shared_selection_and_native_overrides_through_cli() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path();
+    let bin = home.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let claude = bin.join("claude");
+    fs::write(&claude, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
     let code_dir = home.join(".claude");
     let library = home.join("Library/Application Support/Claude-3p/configLibrary");
     fs::create_dir_all(&code_dir).unwrap();

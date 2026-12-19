@@ -1,0 +1,207 @@
+name: Fork sync and release
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [hubery/main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-fork-sync
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'HouJia/cc-switch-cli' && github.ref == 'refs/heads/hubery/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      upstream: ${{ steps.sync.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: sync
+        name: Fast-forward the upstream mirror
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git fetch --no-tags https://github.com/SaladDay/cc-switch-cli.git main:refs/remotes/upstream/main
+          mirror=$(git rev-parse origin/main)
+          upstream=$(git rev-parse upstream/main)
+          git merge-base --is-ancestor "$mirror" "$upstream"
+          if [[ "$mirror" != "$upstream" ]]; then
+            git push origin "$upstream:refs/heads/main"
+          fi
+          observed=$(git ls-remote origin refs/heads/main | cut -f1)
+          test "$observed" = "$upstream"
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: mirror
+    runs-on: macos-15
+    outputs:
+      base: ${{ steps.prepare.outputs.base }}
+      candidate: ${{ steps.prepare.outputs.candidate }}
+      needed: ${{ steps.prepare.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hubery/main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: prepare
+        env:
+          UPSTREAM: ${{ needs.mirror.outputs.upstream }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "$UPSTREAM"
+          base=$(git rev-parse HEAD)
+          git switch -c ccs-sync-candidate
+          if ! git merge-base --is-ancestor "$UPSTREAM" "$base"; then
+            git -c user.name=github-actions\[bot\] -c user.email=41898282+github-actions\[bot\]@users.noreply.github.com merge --no-ff --no-edit "$UPSTREAM"
+          fi
+          candidate=$(git rev-parse HEAD)
+          tag="hubery-$candidate"
+          needed=true
+          if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64"]))) | .isDraft' | grep -qx false; then
+            needed=false
+          fi
+          toolchain=$(awk -F '"' '/^channel / {print $2; exit}' src-tauri/rust-toolchain.toml)
+          [[ "$toolchain" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.prepare.outputs.needed == 'true'
+        with:
+          toolchain: ${{ steps.prepare.outputs.toolchain }}
+          components: rustfmt
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        if: steps.prepare.outputs.needed == 'true'
+        with:
+          workspaces: src-tauri
+          key: fork-release-macos
+      - name: Test and build candidate
+        if: steps.prepare.outputs.needed == 'true'
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          sandbox_home=$(mktemp -d)
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export HOME="$sandbox_home" USERPROFILE="$sandbox_home"
+          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch" CLAUDE_CONFIG_DIR="$sandbox_home/.claude" CODEX_HOME="$sandbox_home/.codex"
+          export XDG_CONFIG_HOME="$sandbox_home/.config" XDG_RUNTIME_DIR="$sandbox_home/.runtime" XDG_STATE_HOME="$sandbox_home/.state"
+          export CC_SWITCH_ENFORCE_TEST_SANDBOX=1 RUST_TEST_THREADS=1
+          cargo fmt --check
+          cargo test --locked --lib
+          cargo test --locked --test claude_desktop_shared
+          cargo check --locked --lib --no-default-features
+          cargo build --locked --release --target aarch64-apple-darwin --bin cc-switch
+      - name: Package exact tested commit
+        if: steps.prepare.outputs.needed == 'true'
+        env:
+          BASE: ${{ steps.prepare.outputs.base }}
+          CANDIDATE: ${{ steps.prepare.outputs.candidate }}
+          UPSTREAM: ${{ needs.mirror.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/ccs-fork-payload"
+          mkdir -p "$payload"
+          cp src-tauri/target/aarch64-apple-darwin/release/cc-switch "$payload/cc-switch-darwin-arm64"
+          "$payload/cc-switch-darwin-arm64" --version | grep -F 'Hubery fork'
+          "$payload/cc-switch-darwin-arm64" -a claude provider --help | grep -F desktop
+          if [[ "$CANDIDATE" != "$BASE" ]]; then
+            git bundle create "$payload/candidate.bundle" refs/heads/ccs-sync-candidate ^"$BASE" ^"$UPSTREAM"
+          fi
+          python3 - "$payload" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          payload = Path(sys.argv[1])
+          binary = payload / 'cc-switch-darwin-arm64'
+          manifest = dict(commit=os.environ['CANDIDATE'], upstream=os.environ['UPSTREAM'],
+                          base=os.environ['BASE'], platform='darwin-arm64', binary=binary.name,
+                          sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
+          (payload / 'release-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.needed == 'true'
+        with:
+          name: fork-sync-payload-${{ github.run_id }}
+          path: ${{ runner.temp }}/ccs-fork-payload
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [mirror, build]
+    if: needs.build.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hubery/main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-sync-payload-${{ github.run_id }}
+          path: ${{ runner.temp }}/ccs-fork-payload
+      - name: Verify and publish tested revision
+        env:
+          BASE: ${{ needs.build.outputs.base }}
+          CANDIDATE: ${{ needs.build.outputs.candidate }}
+          UPSTREAM: ${{ needs.mirror.outputs.upstream }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for sha in "$BASE" "$CANDIDATE" "$UPSTREAM"; do [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; done
+          git fetch --no-tags origin main:refs/remotes/origin/main hubery/main:refs/remotes/origin/hubery/main
+          test "$(git rev-parse origin/main)" = "$UPSTREAM"
+          test "$(git rev-parse origin/hubery/main)" = "$BASE"
+          payload="$RUNNER_TEMP/ccs-fork-payload"
+          if [[ "$CANDIDATE" != "$BASE" ]]; then
+            git bundle verify "$payload/candidate.bundle"
+            git fetch "$payload/candidate.bundle" refs/heads/ccs-sync-candidate:refs/heads/ccs-sync-candidate
+            test "$(git rev-parse ccs-sync-candidate)" = "$CANDIDATE"
+            test "$(git show -s --format=%P "$CANDIDATE")" = "$BASE $UPSTREAM"
+          fi
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE"
+          git merge-base --is-ancestor "$UPSTREAM" "$CANDIDATE"
+          python3 - "$payload" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          payload = Path(sys.argv[1])
+          manifest = json.loads((payload / 'release-manifest.json').read_text())
+          assert all(manifest[k] == os.environ[k.upper()] for k in ('base', 'upstream'))
+          assert manifest['commit'] == os.environ['CANDIDATE']
+          assert manifest['platform'] == 'darwin-arm64' and manifest['binary'] == 'cc-switch-darwin-arm64'
+          assert manifest['sha256'] == hashlib.sha256((payload / manifest['binary']).read_bytes()).hexdigest()
+          PY
+          git push origin "$CANDIDATE:refs/heads/hubery/main"
+          tag="hubery-$CANDIDATE"
+          observed=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+          if [[ -z "$observed" ]]; then
+            git tag "$tag" "$CANDIDATE"
+            git push origin "refs/tags/$tag"
+          else
+            test "$observed" = "$CANDIDATE"
+          fi
+          if gh release view "$tag" --json isDraft --jq .isDraft; then
+            test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+            gh release upload "$tag" "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64" --clobber
+            gh release edit "$tag" --draft=false --latest
+          else
+            gh release create "$tag" --verify-tag --latest --title "CC Switch CLI · Hubery ${CANDIDATE:0:12}" --notes "Tested fork commit $CANDIDATE, upstream $UPSTREAM." "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64"
+          fi
+          gh release view "$tag" --json tagName,isDraft,assets,url

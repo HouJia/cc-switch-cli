@@ -283,7 +283,7 @@ jobs:
 
   fork-macos-artifact:
     name: Personal branch macOS CLI artifact
-    if: startsWith(github.ref, 'refs/heads/hubery/')
+    if: startsWith(github.ref, 'refs/heads/hubery/feature/')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

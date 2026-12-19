@@ -17,6 +17,10 @@ use url::Url;
 use crate::cli::ui::{highlight, info, success, to_json, warning};
 use crate::error::AppError;
 
+const PERSONAL_FORK: bool = true;
+const FORK_UPDATE_MESSAGE: &str =
+    "Hubery fork: run ccs update in your terminal to install a verified fork release.";
+
 const REPO_URL: &str = env!("CARGO_PKG_REPOSITORY");
 const BINARY_NAME: &str = "cc-switch";
 const CHECKSUMS_FILE_NAME: &str = "checksums.txt";
@@ -136,6 +140,9 @@ impl ResolvedRelease {
 }
 
 pub fn execute(cmd: UpdateCommand) -> Result<(), AppError> {
+    if PERSONAL_FORK {
+        return Err(AppError::Message(FORK_UPDATE_MESSAGE.to_string()));
+    }
     let runtime = create_runtime()?;
     runtime.block_on(execute_async(cmd))
 }
@@ -1328,6 +1335,9 @@ pub(crate) struct UpdateCheckInfo {
 }
 
 pub(crate) async fn check_for_update() -> Result<UpdateCheckInfo, AppError> {
+    if PERSONAL_FORK {
+        return Err(AppError::Message(FORK_UPDATE_MESSAGE.to_string()));
+    }
     check_for_update_from_repo(REPO_URL).await
 }
 
@@ -1370,6 +1380,9 @@ pub(crate) async fn download_and_apply(
     target_tag: &str,
     on_progress: impl Fn(u64, Option<u64>),
 ) -> Result<(), AppError> {
+    if PERSONAL_FORK {
+        return Err(AppError::Message(FORK_UPDATE_MESSAGE.to_string()));
+    }
     // Same brew-prefix guard as the CLI path (see execute_async).
     if is_homebrew_install() {
         return Err(AppError::Message(
