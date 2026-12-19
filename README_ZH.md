@@ -1,13 +1,11 @@
-![CC-Switch CLI，一个面向所有 AI CLI 的统一控制台](assets/screenshots/hero.png)
-
 <div align="center">
 
-## CC-Switch CLI
+## CC-Switch CLI · Jace
 
 **通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
-[![Version](https://img.shields.io/badge/version-5.13.0-blue.svg)](https://github.com/saladday/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/saladday/cc-switch-cli/releases)
+[![Version](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20ARM64-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -17,20 +15,72 @@
 
 ---
 
-## 📖 关于本项目
+## 为什么有 Jace 修订版？
 
-本项目是原版 [CC-Switch](https://github.com/farion1231/cc-switch) 的 **CLI 分支**。🔄 WebDAV 同步功能与上游项目完全兼容。
+CC-Switch CLI · Jace 是 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 的独立维护版本，继承自 [CC Switch](https://github.com/farion1231/cc-switch) 生态。它保留上游的终端管理能力，针对同时使用 Claude Code 和 Claude 桌面应用的 macOS 用户增加一项扩展。
 
+频繁切换模型供应商时，Claude Code 和 Claude Desktop 分别选择供应商容易出现当前选择不一致。Jace 将 Claude 供应商卡片与 Claude Desktop 原生配置绑定，一次全局切换即可协调两个客户端，同时保留它们各自的配置需求，便于人和 AI 通过终端统一管理。
 
-**Jace 修订版：** `main` 跟踪 CLI 上游，`hubery/main` 保留个人扩展。每日检查并合并上游更新，通过测试的 macOS ARM64 构建发布至 [Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)，标签为 `jace-<提交 SHA>`。TUI 左上角和 `--version` 均显示 Jace 修订版标识。
+```mermaid
+flowchart LR
+    subgraph Upstream["上游工作方式"]
+        U1["CLI 供应商选择"] --> U2["Claude Code"]
+        U3["App 原生配置选择"] --> U4["Claude Desktop"]
+    end
+    subgraph Jace["Jace 修订版"]
+        J1["一张绑定的供应商卡片"] --> J2["Claude Code 配置"]
+        J1 --> J3["Claude Desktop 原生配置"]
+    end
+```
 
-**个人分支特性（macOS）：** [Claude Code 与 Claude Desktop 共用供应商选择](docs/claude-desktop-shared.md)，支持独立原生配置绑定及共用直连网关。
+### 我应该选择哪个版本？
 
-**更新日志：** [CHANGELOG.md](CHANGELOG.md)
+| 能力 | 上游 CC-Switch CLI | Jace 修订版 |
+| --- | --- | --- |
+| Claude Code、Codex 等原生 CLI 管理 | 上游 CLI 能力 | 继承上游 |
+| Claude Desktop 供应商选择（macOS） | 通过 App 原生配置独立管理 | 可将现有 App 配置绑定到 Claude 供应商卡片 |
+| 切换已绑定的供应商 | Code、Desktop 分别选择 | CLI 或 TUI 全局切换联动两端 |
+| 网关和模型配置 | 各客户端按自身格式配置 | 可选择共享兼容的 Anthropic 直连网关和明确的模型菜单，保留原生配置字段 |
+| 发行与更新 | 上游多平台发行、安装器及更新渠道 | 独立测试的 macOS ARM64 发行物，附提交与 SHA256 清单 |
+
+**适合选择 Jace 的用户**：在 macOS 同时使用 Claude Code 和 Claude Desktop、经常切换模型供应商，或希望 AI 和脚本统一管理两端。**适合选择[上游 CLI](https://github.com/SaladDay/cc-switch-cli) 的用户**：主要使用 CLI 客户端、偏好上游发行安装方式，或需要 Windows、Linux 预编译安装包。偏好图形化管理的用户也可选择 [CC Switch 桌面版](https://github.com/farion1231/cc-switch)。
+
+### 试用 Jace 扩展命令
+
+安装 Jace 版本后，切换已绑定的供应商前完全退出 Claude Desktop，切换后重新打开。
+
+```sh
+cc-switch -a claude provider desktop list
+cc-switch -a claude provider desktop link <provider-id> <desktop-profile-id>
+cc-switch -a claude provider switch <provider-id>
+cc-switch -a claude provider desktop status
+```
+
+绑定保留 App 独有的凭据、模型和策略；`--share-gateway` 模式仅适用于供应商允许两端使用的静态 Anthropic 直连网关。`cc-switch start claude ...` 临时会话独立于 App 的全局选择，已绑定供应商不支持本地代理接管时热切换。首次绑定前备份已有配置，旧版管理器改写供应商记录时可能丢失扩展绑定字段。详见 [Claude Desktop 绑定、共享网关与回退说明](docs/claude-desktop-shared.md)。
+
+### 安装和更新 Jace 修订版
+
+[Jace Releases](https://github.com/HouJia/cc-switch-cli/releases/latest) 当前提供经测试的 macOS ARM64 二进制及 `release-manifest.json`。下载同一 Release 的两个文件，在下载目录运行 `shasum -a 256 cc-switch-darwin-arm64` 并与清单 `sha256` 字段比对。核对一致后安装到独立目录：
+
+```sh
+install_dir="$HOME/.local/share/cc-switch-jace/bin"
+mkdir -p "$install_dir"
+install -m 755 cc-switch-darwin-arm64 "$install_dir/cc-switch"
+export PATH="$install_dir:$PATH"
+cc-switch --version
+```
+
+版本输出包含 `(Jace fork)`，TUI 左上角显示 `cc-switch · Jace`。上述 PATH 设置在当前终端会话生效。更新时从 [Jace Releases](https://github.com/HouJia/cc-switch-cli/releases) 下载新发行物并重复校验、安装步骤。本版关闭了继承的上游自更新入口。维护者本机的 `ccs fork-status`、`ccs fork-check`、`ccs fork-sync`、`ccs update` 由独立的本地管理脚本提供；公开发行二进制包含上面的原生 `provider desktop` 命令。
+
+### 如何追踪上游？
+
+本仓库 `main` 跟踪 SaladDay 上游，默认分支 `hubery/main` 维护 Jace 扩展。[GitHub Actions](.github/workflows/fork-sync.yml) 每日检查上游，合并候选更新，运行 macOS 专项和上游 Linux 完整单元测试，通过后发布 `jace-<完整提交 SHA>` 标签对应的二进制及校验清单。合并冲突或测试失败时，上一版发行物继续可用。
+
+下方功能说明、截图及上游安装方式沿用 SaladDay 项目文档。感谢 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 和 [farion1231/cc-switch](https://github.com/farion1231/cc-switch) 的维护者。[上游更新日志](CHANGELOG.md)。
 
 ---
 
-## ❤️赞助商
+## ❤️ 上游赞助商
 
 <table>
   <tr>
@@ -119,7 +169,9 @@
 
 ---
 
-## 📸 截图预览
+## 📸 上游截图预览
+
+![CC-Switch CLI，一个面向所有 AI CLI 的统一控制台](assets/screenshots/hero.png)
 
 <div align="center">
   <h3>首页</h3>
@@ -187,7 +239,9 @@ cc-switch --app pi provider list        # 管理 Pi 供应商
 
 ---
 
-## 📥 安装
+## 📥 上游安装方式参考
+
+以下安装命令使用 SaladDay 上游发行渠道。安装 Jace 请使用前面的专用安装步骤。
 
 ### 方法 1：快速安装
 
@@ -324,7 +378,7 @@ sudo cp target/release/cc-switch /usr/local/bin/
 
 ---
 
-## ✨ 功能特性
+## ✨ 继承的功能特性
 
 ### 🔌 供应商管理
 
@@ -559,7 +613,7 @@ cc-switch completions fish                 # 其他 shell 继续走 raw generate
 cc-switch env check                  # 检查环境冲突
 cc-switch env list                   # 列出环境变量
 
-# 自更新
+# 自更新（仅适用于上游版本）
 cc-switch update                     # 更新到最新版本
 cc-switch update --version vX.Y.Z    # 更新到指定版本
 ```

@@ -54,7 +54,10 @@ cc-switch -a claude provider desktop unlink <provider-id>
 
 Desktop links are stored as optional provider metadata. Older or unmodified CC Switch builds may discard that extension when rewriting providers; use one compatible manager for linked records.
 
-The upstream `main` branch remains a tracking branch. Personal `hubery/*`
-branches run the Rust CI and produce a macOS build artifact. Personal releases
-require separate signing and download-source settings; the upstream release
-workflow and update signature are unchanged.
+The Jace edition follows SaladDay's upstream `main` on its own `main` branch.
+The `hubery/main` branch carries the shared-provider extension, tests, and
+independent release workflow. Tested macOS ARM64 binaries and commit/SHA256
+manifests are available from [Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
+See the [README](../README.md#install-or-update-jace) for public installation and
+update instructions. The inherited upstream self-updater is disabled in the
+Jace edition to keep linked records on the compatible release channel.

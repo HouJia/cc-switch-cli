@@ -1,13 +1,11 @@
-![CC-Switch CLI — すべての AI CLI をまとめて管理](assets/screenshots/hero.png)
-
 <div align="center">
 
-## CC-Switch CLI
+## CC-Switch CLI · Jace
 
 **対話型 TUI またはスクリプトで利用できる CLI から、Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw、Pi を一元管理できます。**
 
-[![バージョン](https://img.shields.io/badge/version-5.13.0-blue.svg)](https://github.com/saladday/cc-switch-cli/releases)
-[![対応プラットフォーム](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/saladday/cc-switch-cli/releases)
+[![バージョン](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![対応プラットフォーム](https://img.shields.io/badge/Jace%20binary-macOS%20ARM64-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![Rust 製](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![ライセンス](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -19,17 +17,72 @@
 
 ---
 
-## 📖 このプロジェクトについて
+## Jace エディションの目的
 
-このプロジェクトは [CC-Switch](https://github.com/farion1231/cc-switch) の **CLI フォーク**です。
+CC-Switch CLI · Jace は [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) を独自にメンテナンスする派生版です。元の CLI は [CC Switch](https://github.com/farion1231/cc-switch) に基づいています。上流の CLI 機能を引き継ぎ、macOS で Claude Code と Claude Desktop を併用するユーザー向けにプロバイダー選択の連動を追加しました。
 
-🔄 WebDAV 同期機能は、上流プロジェクトと完全に互換性があります。
+プロバイダーを頻繁に切り替えると、Claude Code と Claude Desktop で選択状態がずれることがあります。Jace では Claude のプロバイダーカードを Desktop のネイティブプロファイルに関連付け、各クライアント固有の設定を維持しながら、CLI や TUI から一度の切り替えで両方の選択を変更できます。
 
-**変更履歴：** [CHANGELOG.md](CHANGELOG.md)
+```mermaid
+flowchart LR
+    subgraph Upstream["上流の操作方法"]
+        U1["CLI のプロバイダー選択"] --> U2["Claude Code"]
+        U3["ネイティブプロファイル選択"] --> U4["Claude Desktop"]
+    end
+    subgraph Jace["Jace エディション"]
+        J1["関連付け済みプロバイダーカード"] --> J2["Claude Code 設定"]
+        J1 --> J3["Claude Desktop ネイティブ設定"]
+    end
+```
+
+### どちらのエディションを選ぶべきか
+
+| 機能 | 上流 CC-Switch CLI | Jace エディション |
+| --- | --- | --- |
+| Claude Code、Codex などの CLI 管理 | 上流の CLI 機能 | 上流から継承 |
+| Claude Desktop の選択（macOS） | アプリ内のネイティブ設定で管理 | 既存プロファイルを Claude のカードに関連付け |
+| 関連付けたプロバイダーの切り替え | Code と Desktop で別々に選択 | CLI または TUI から両方を連動 |
+| ゲートウェイとモデル | クライアントごとの設定 | 対応する直接 Anthropic ゲートウェイと明示的なモデルメニューを共有可能 |
+| リリース | 上流の複数プラットフォーム向け配布と更新方法 | コミットと SHA256 のマニフェストを含む macOS ARM64 向け配布 |
+
+**Jace** は macOS で Claude Code と Claude Desktop を併用し、頻繁にプロバイダーを切り替えたり、CLI やスクリプトで一元管理したいユーザーに適しています。CLI のみを中心に利用する場合、上流の配布方法を使いたい場合、Windows や Linux 向けのビルド済みパッケージが必要な場合は [上流 CLI](https://github.com/SaladDay/cc-switch-cli) を選んでください。GUI を中心に管理する場合は [CC Switch デスクトップ版](https://github.com/farion1231/cc-switch) も利用できます。
+
+### 追加コマンド
+
+関連付け済みのプロバイダーを切り替える前に Claude Desktop を完全に終了し、切り替え後に再起動してください。
+
+```sh
+cc-switch -a claude provider desktop list
+cc-switch -a claude provider desktop link <provider-id> <desktop-profile-id>
+cc-switch -a claude provider switch <provider-id>
+cc-switch -a claude provider desktop status
+```
+
+関連付けは Desktop 固有の認証情報、モデル、ポリシーを維持します。`--share-gateway` は両クライアントで利用を許可された静的認証の直接 Anthropic ゲートウェイ向けです。一時的な `cc-switch start claude ...` セッションは Desktop のグローバル選択に影響しません。ローカルプロキシ接管中は関連付け済みプロバイダーのホットスイッチはできません。初回の関連付け前に既存設定をバックアップしてください。旧版の管理ツールがプロバイダーデータを書き換えると関連付け情報が失われる場合があります。[関連付けとゲートウェイ共有、復旧の詳細](docs/claude-desktop-shared.md)。
+
+### Jace のインストールと更新
+
+[Jace リリース](https://github.com/HouJia/cc-switch-cli/releases/latest) では検証済み macOS ARM64 バイナリと `release-manifest.json` を配布しています。同じリリースから両ファイルをダウンロードし、ダウンロード先で `shasum -a 256 cc-switch-darwin-arm64` を実行してマニフェストの `sha256` と一致することを確認します。その後、専用ディレクトリにインストールしてください。
+
+```sh
+install_dir="$HOME/.local/share/cc-switch-jace/bin"
+mkdir -p "$install_dir"
+install -m 755 cc-switch-darwin-arm64 "$install_dir/cc-switch"
+export PATH="$install_dir:$PATH"
+cc-switch --version
+```
+
+`--version` には `(Jace fork)`、TUI タイトルには `cc-switch · Jace` が表示されます。PATH の変更は現在のシェルに適用されます。更新時は [Jace リリース](https://github.com/HouJia/cc-switch-cli/releases) から新しいリリースをダウンロードし、同様に検証、インストールします。上流の自己更新機能は無効化されています。メンテナーの `ccs fork-status`、`ccs fork-check`、`ccs fork-sync`、`ccs update` は別途管理しているローカルラッパーで提供され、公開バイナリには上記の `provider desktop` コマンドが含まれます。
+
+### 上流との同期
+
+`main` は SaladDay の上流を追跡し、デフォルトブランチの `hubery/main` は Jace の変更を保持します。[GitHub Actions](.github/workflows/fork-sync.yml) は毎日上流を確認し、マージ候補の macOS 専用テスト、上流の Linux 単体テストとビルドに成功した場合に `jace-<コミット SHA>` のリリースを公開します。テストの失敗や競合時は前回のリリースを利用できます。
+
+以下の機能紹介、スクリーンショットと上流インストール方法は SaladDay の文書を引き継いでいます。[SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) と [farion1231/cc-switch](https://github.com/farion1231/cc-switch) のメンテナーに感謝します。[上流の変更履歴](CHANGELOG.md)。
 
 ---
 
-## ❤️ スポンサー
+## ❤️ 上流のスポンサー
 
 <table>
   <tr>
@@ -114,7 +167,9 @@
 
 ---
 
-## 📸 スクリーンショット
+## 📸 上流のスクリーンショット
+
+![CC-Switch CLI — すべての AI CLI をまとめて管理](assets/screenshots/hero.png)
 
 <div align="center">
   <h3>ホーム</h3>
@@ -185,7 +240,9 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ---
 
-## 📥 インストール
+## 📥 上流のインストール方法（参考）
+
+以下は SaladDay の上流版をインストールするコマンドです。Jace は前述の専用手順を使用してください。
 
 ### 方法 1：クイックインストール
 
@@ -324,7 +381,7 @@ Windows では、ビルドした実行ファイルを PowerShell から直接起
 
 ---
 
-## ✨ 機能
+## ✨ 継承した機能
 
 ### 🔌 プロバイダー管理
 
@@ -557,7 +614,7 @@ cc-switch completions fish                 # 管理対象外のシェルでも�
 cc-switch env check                  # 環境設定の競合を確認
 cc-switch env list                   # 環境変数を一覧表示
 
-# 自己更新
+# 自己更新（上流版のみ）
 cc-switch update                     # 最新リリースに更新
 cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
 ```

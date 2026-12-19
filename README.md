@@ -1,13 +1,11 @@
-![CC-Switch CLI — one switchboard for every AI CLI](assets/screenshots/hero.png)
-
 <div align="center">
 
-## CC-Switch CLI
+## CC-Switch CLI · Jace
 
 **Manage Claude Code, Codex, Gemini, OpenCode, Hermes, OpenClaw, and Pi from one interactive TUI or scriptable CLI.**
 
-[![Version](https://img.shields.io/badge/version-5.13.0-blue.svg)](https://github.com/saladday/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/saladday/cc-switch-cli/releases)
+[![Version](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20ARM64-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -19,22 +17,72 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
 
 ---
 
-## 📖 About
+## Why the Jace edition exists
 
-This project is a **CLI fork** of [CC-Switch](https://github.com/farion1231/cc-switch).
+CC-Switch CLI · Jace is an independently maintained downstream edition of [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli), which is based on [CC Switch](https://github.com/farion1231/cc-switch). It inherits the upstream terminal workflow and adds a focused macOS feature for people who use both Claude Code and the Claude desktop application.
 
-🔄 The WebDAV sync feature is fully compatible with the upstream project.
+When changing model providers regularly, maintaining a separate selection in Claude Desktop is easy to overlook. Jace links a Claude provider card to a native Claude Desktop profile, so one global provider choice coordinates both clients while preserving their separate configuration requirements. This makes CLI-driven provider management practical for people and automation alike.
 
+```mermaid
+flowchart LR
+    subgraph Upstream["Upstream workflow"]
+        U1["CLI provider selection"] --> U2["Claude Code"]
+        U3["Native profile selection"] --> U4["Claude Desktop"]
+    end
+    subgraph Jace["Jace edition"]
+        J1["One linked provider card"] --> J2["Claude Code settings"]
+        J1 --> J3["Claude Desktop native profile"]
+    end
+```
 
-**Jace edition:** Personal extensions live on `hubery/main`; `main` mirrors the upstream CLI. Tested macOS ARM64 builds are published at [Jace releases](https://github.com/HouJia/cc-switch-cli/releases), tagged `jace-<commit>`. The TUI title and `--version` identify the Jace edition. The fork sync workflow checks upstream daily and publishes only successfully tested merge candidates.
+### Which edition should I use?
 
-**Fork feature (macOS):** [Shared Claude Code and Claude Desktop provider selection](docs/claude-desktop-shared.md), including native-profile links and shared direct gateways.
+| Capability | Upstream CC-Switch CLI | Jace edition |
+| --- | --- | --- |
+| Claude Code, Codex and other supported CLI workflows | Upstream CLI capabilities | Inherited from upstream |
+| Claude Desktop provider selection (macOS) | Managed separately in the native app | Link an existing native profile to a Claude provider card |
+| Switching a linked provider | Separate Code and Desktop selections | Global CLI or TUI switch coordinates both clients |
+| Gateway and models | Configure each client in its own format | Optional sharing of a compatible direct Anthropic gateway and explicit model menu, with native profile fields preserved |
+| Releases | Upstream platforms, installers and update channels | Independently tested macOS ARM64 releases with commit and SHA256 manifest |
 
-**Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Choose Jace** if you use Claude Code and Claude Desktop on macOS, switch providers frequently, or want to manage both through terminal commands and scripts. **Choose the [upstream CLI](https://github.com/SaladDay/cc-switch-cli)** if you mainly use CLI clients, prefer the upstream release/installation workflow, or need prebuilt Windows or Linux packages. For graphical provider management, [CC Switch desktop](https://github.com/farion1231/cc-switch) is also available.
+
+### Try the additional commands
+
+After installing the Jace edition, completely quit Claude Desktop before switching a linked provider, then reopen it afterwards.
+
+```sh
+cc-switch -a claude provider desktop list
+cc-switch -a claude provider desktop link <provider-id> <desktop-profile-id>
+cc-switch -a claude provider switch <provider-id>
+cc-switch -a claude provider desktop status
+```
+
+Profile linking preserves desktop-specific credentials, models and policies. The optional `--share-gateway` mode is for a static direct Anthropic gateway whose provider permits both clients. Temporary `cc-switch start claude ...` sessions remain independent of the global Desktop selection. A linked provider cannot be hot-switched through local proxy takeover. See [Claude Desktop linking, shared gateways, safety and recovery](docs/claude-desktop-shared.md) for detailed commands and limitations. Back up existing configuration before linking; older unmodified managers may discard the additional link metadata when rewriting providers.
+
+### Install or update Jace
+
+[Jace releases](https://github.com/HouJia/cc-switch-cli/releases/latest) currently provide a tested macOS ARM64 binary and its `release-manifest.json`. Download both assets from the same release. In the download directory, run `shasum -a 256 cc-switch-darwin-arm64` and compare the result with the manifest's `sha256` field. If they match, install the binary in a dedicated directory:
+
+```sh
+install_dir="$HOME/.local/share/cc-switch-jace/bin"
+mkdir -p "$install_dir"
+install -m 755 cc-switch-darwin-arm64 "$install_dir/cc-switch"
+export PATH="$install_dir:$PATH"
+cc-switch --version
+```
+
+The version output ends with `(Jace fork)` and the TUI title reads `cc-switch · Jace`. This PATH change applies to the current shell. For newer Jace versions, repeat the download, verification and installation steps using a newer [Jace release](https://github.com/HouJia/cc-switch-cli/releases). The inherited self-updater is disabled in this edition. The maintainer's local `ccs fork-status`, `ccs fork-check`, `ccs fork-sync` and `ccs update` commands are supplied by a separate local management wrapper; the published binary supports the native `provider desktop` commands shown above.
+
+### How the fork stays current
+
+`main` tracks SaladDay's upstream branch. `hubery/main` contains the Jace changes and is the default branch of this repository. [GitHub Actions](.github/workflows/fork-sync.yml) checks upstream daily, merges its updates into a candidate, validates macOS-specific behavior and the upstream Linux unit tests, then publishes a `jace-<commit SHA>` release with the tested binary and its manifest. Failed tests or merge conflicts leave the previous release available.
+
+The remaining features, screenshots and upstream installation documentation below are inherited from SaladDay's project. Credits: [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) and [farion1231/cc-switch](https://github.com/farion1231/cc-switch). See the [upstream changelog](CHANGELOG.md).
 
 ---
 
-## ❤️ Sponsor
+## ❤️ Upstream sponsors
 
 <table>
   <tr>
@@ -121,7 +169,9 @@ This project is a **CLI fork** of [CC-Switch](https://github.com/farion1231/cc-s
 
 ---
 
-## 📸 Screenshots
+## 📸 Upstream screenshots
+
+![CC-Switch CLI — one switchboard for every AI CLI](assets/screenshots/hero.png)
 
 <div align="center">
   <h3>Home</h3>
@@ -189,7 +239,9 @@ See the "Features" section for full command list.
 
 ---
 
-## 📥 Installation
+## 📥 Upstream installation reference
+
+These installer commands select the upstream SaladDay edition. For Jace, use the dedicated installation steps above.
 
 ### Method 1: Quick Install
 
@@ -322,7 +374,7 @@ On Windows, run the built executable directly from PowerShell:
 
 ---
 
-## ✨ Features
+## ✨ Inherited features
 
 ### 🔌 Provider Management
 
@@ -558,7 +610,7 @@ cc-switch completions fish                 # Raw generation still works for non-
 cc-switch env check                  # Check for environment conflicts
 cc-switch env list                   # List environment variables
 
-# Self-update
+# Self-update (upstream edition only)
 cc-switch update                     # Update to latest release
 cc-switch update --version vX.Y.Z    # Update to a specific version
 ```
