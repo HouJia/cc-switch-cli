@@ -19,7 +19,7 @@ use crate::error::AppError;
 
 const PERSONAL_FORK: bool = true;
 const FORK_UPDATE_MESSAGE: &str =
-    "Hubery fork: run ccs update in your terminal to install a verified fork release.";
+    "Jace fork: run ccs update in your terminal to install a verified fork release.";
 
 const REPO_URL: &str = env!("CARGO_PKG_REPOSITORY");
 const BINARY_NAME: &str = "cc-switch";

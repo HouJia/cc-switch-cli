@@ -3575,7 +3575,7 @@ pub(super) fn render_settings(
             }
             super::app::SettingsItem::CheckForUpdates => (
                 texts::tui_settings_check_for_updates().to_string(),
-                format!("v{} · Hubery", env!("CARGO_PKG_VERSION")),
+                format!("v{} · Jace", env!("CARGO_PKG_VERSION")),
             ),
         })
         .collect::<Vec<_>>();

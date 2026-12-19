@@ -22,6 +22,8 @@
 本项目是原版 [CC-Switch](https://github.com/farion1231/cc-switch) 的 **CLI 分支**。🔄 WebDAV 同步功能与上游项目完全兼容。
 
 
+**Jace 修订版：** `main` 跟踪 CLI 上游，`hubery/main` 保留个人扩展。每日检查并合并上游更新，通过测试的 macOS ARM64 构建发布至 [Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)，标签为 `jace-<提交 SHA>`。TUI 左上角和 `--version` 均显示 Jace 修订版标识。
+
 **个人分支特性（macOS）：** [Claude Code 与 Claude Desktop 共用供应商选择](docs/claude-desktop-shared.md)，支持独立原生配置绑定及共用直连网关。
 
 **更新日志：** [CHANGELOG.md](CHANGELOG.md)

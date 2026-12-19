@@ -69,7 +69,7 @@ jobs:
             git -c user.name=github-actions\[bot\] -c user.email=41898282+github-actions\[bot\]@users.noreply.github.com merge --no-ff --no-edit "$UPSTREAM"
           fi
           candidate=$(git rev-parse HEAD)
-          tag="hubery-$candidate"
+          tag="jace-$candidate"
           needed=true
           if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64"]))) | .isDraft' | grep -qx false; then
             needed=false
@@ -118,7 +118,7 @@ jobs:
           payload="$RUNNER_TEMP/ccs-fork-payload"
           mkdir -p "$payload"
           cp src-tauri/target/aarch64-apple-darwin/release/cc-switch "$payload/cc-switch-darwin-arm64"
-          "$payload/cc-switch-darwin-arm64" --version | grep -F 'Hubery fork'
+          "$payload/cc-switch-darwin-arm64" --version | grep -F 'Jace fork'
           "$payload/cc-switch-darwin-arm64" -a claude provider --help | grep -F desktop
           if [[ "$CANDIDATE" != "$BASE" ]]; then
             git bundle create "$payload/candidate.bundle" refs/heads/ccs-sync-candidate ^"$BASE" ^"$UPSTREAM"
@@ -189,7 +189,7 @@ jobs:
           assert manifest['sha256'] == hashlib.sha256((payload / manifest['binary']).read_bytes()).hexdigest()
           PY
           git push origin "$CANDIDATE:refs/heads/hubery/main"
-          tag="hubery-$CANDIDATE"
+          tag="jace-$CANDIDATE"
           observed=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
           if [[ -z "$observed" ]]; then
             git tag "$tag" "$CANDIDATE"
@@ -202,6 +202,6 @@ jobs:
             gh release upload "$tag" "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64" --clobber
             gh release edit "$tag" --draft=false --latest
           else
-            gh release create "$tag" --verify-tag --latest --title "CC Switch CLI · Hubery ${CANDIDATE:0:12}" --notes "Tested fork commit $CANDIDATE, upstream $UPSTREAM." "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64"
+            gh release create "$tag" --verify-tag --latest --title "CC Switch CLI · Jace ${CANDIDATE:0:12}" --notes "Tested fork commit $CANDIDATE, upstream $UPSTREAM." "$payload/release-manifest.json" "$payload/cc-switch-darwin-arm64"
           fi
           gh release view "$tag" --json tagName,isDraft,assets,url

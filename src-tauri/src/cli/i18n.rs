@@ -200,7 +200,7 @@ pub mod texts {
 
     i18n_const! {
         welcome_title => "CC-Switch";
-        tui_app_title => "cc-switch · Hubery";
+        tui_app_title => "cc-switch · Jace";
         tui_filter_icon => "🔎 ";
         tui_marker_active => "✓";
         tui_marker_inactive => " ";

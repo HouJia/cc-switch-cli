@@ -26,6 +26,8 @@ This project is a **CLI fork** of [CC-Switch](https://github.com/farion1231/cc-s
 🔄 The WebDAV sync feature is fully compatible with the upstream project.
 
 
+**Jace edition:** Personal extensions live on `hubery/main`; `main` mirrors the upstream CLI. Tested macOS ARM64 builds are published at [Jace releases](https://github.com/HouJia/cc-switch-cli/releases), tagged `jace-<commit>`. The TUI title and `--version` identify the Jace edition. The fork sync workflow checks upstream daily and publishes only successfully tested merge candidates.
+
 **Fork feature (macOS):** [Shared Claude Code and Claude Desktop provider selection](docs/claude-desktop-shared.md), including native-profile links and shared direct gateways.
 
 **Changelog:** [CHANGELOG.md](CHANGELOG.md)
