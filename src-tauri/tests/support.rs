@@ -44,6 +44,7 @@ pub fn reset_test_fs() {
         ".codex",
         ".hermes",
         ".cc-switch",
+        ".cc-switch-cli",
         ".agents",
         ".gemini",
         ".openclaw",

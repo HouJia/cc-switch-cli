@@ -1372,7 +1372,7 @@ pub mod texts {
         codex_unified_session_history_label => ("统一 Codex 会话历史", "Unified Codex session history");
         codex_preserve_official_auth_label => ("非接管切换时保留官方登录", "Keep official login for direct switches");
         codex_unified_session_history_description => ("开启后，官方订阅将以共享的 custom 供应商标识运行，官方与第三方会话出现在同一历史列表中，并可选择把现有官方会话一并迁入（迁移前自动备份）。关闭开关时可按备份恢复迁入的会话。注意：跨供应商继续旧会话时，对方后端可能无法解密会话中的 encrypted_content 推理内容，导致继续失败", "When enabled, the official subscription runs under the shared \"custom\" provider id so official and third-party sessions appear in one history list, optionally migrating existing official sessions in (backed up first). When turning it off, the migrated sessions can be restored from backup. Note: resuming an old session across providers may fail because its encrypted_content reasoning can only be decrypted by the backend that created it.");
-        codex_unified_history_enable_message => ("开启后，官方订阅与第三方将共用同一个会话历史列表。注意：跨供应商继续旧会话时，可能因对方后端无法解密 encrypted_content 推理内容而失败。\n\n可选择同时把现有官方会话历史迁入共享列表（迁移前自动备份到 ~/.cc-switch/backups，关闭开关时可选择恢复）。", "When enabled, the official subscription and third-party providers share one session history list. Note: resuming an old session across providers may fail because its encrypted_content reasoning cannot be decrypted by another backend.\n\nYou can also migrate your existing official session history into the shared list (originals are backed up to ~/.cc-switch/backups first and can be restored when you turn this off).");
+        codex_unified_history_enable_message => ("开启后，官方订阅与第三方将共用同一个会话历史列表。注意：跨供应商继续旧会话时，可能因对方后端无法解密 encrypted_content 推理内容而失败。\n\n可选择同时把现有官方会话历史迁入共享列表（迁移前自动备份到 ~/.cc-switch-cli/backups，关闭开关时可选择恢复）。", "When enabled, the official subscription and third-party providers share one session history list. Note: resuming an old session across providers may fail because its encrypted_content reasoning cannot be decrypted by another backend.\n\nYou can also migrate your existing official session history into the shared list (originals are backed up to ~/.cc-switch-cli/backups first and can be restored when you turn this off).");
         codex_unified_history_migrate_and_enable_label => ("迁入并启用", "migrate and enable");
         codex_unified_history_disable_title => ("关闭统一会话历史", "Turn off unified session history");
         codex_unified_history_disable_message => ("关闭后，官方订阅与第三方将恢复各自独立的会话历史列表。开启期间产生的会话因无法区分来源，将留在第三方历史中，官方订阅将看不到它们。", "After turning this off, the official subscription and third-party providers return to separate history lists. Sessions created while it was on cannot be attributed to a provider, so they stay in the third-party history and the official subscription will not see them.");
@@ -2346,7 +2346,7 @@ pub mod texts {
     ) -> &'static str {
         match location {
             crate::services::skill::SkillStorageLocation::CcSwitch => {
-                "CC Switch (~/.cc-switch/skills)"
+                "CC Switch (~/.cc-switch-cli/skills)"
             }
             crate::services::skill::SkillStorageLocation::Unified => "Unified (~/.agents/skills)",
         }

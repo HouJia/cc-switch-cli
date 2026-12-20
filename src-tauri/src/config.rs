@@ -92,22 +92,17 @@ pub fn get_claude_settings_path() -> PathBuf {
     settings
 }
 
-/// 获取应用配置目录路径（默认 $HOME/.cc-switch，可由 CC_SWITCH_CONFIG_DIR 覆盖）
+/// Device-local state must stay out of the desktop App's store even when
+/// CC_SWITCH_CONFIG_DIR points at a synced directory.
+pub(crate) fn default_cli_dir() -> PathBuf {
+    home_dir().expect("无法获取用户主目录").join(".cc-switch-cli")
+}
+
 pub fn get_app_config_dir() -> PathBuf {
-    if let Some(custom) = env::var_os("CC_SWITCH_CONFIG_DIR") {
-        let custom = PathBuf::from(custom);
-        if custom.to_string_lossy().trim().is_empty() {
-            return home_dir().expect("无法获取用户主目录").join(".cc-switch");
-        }
-        return custom;
-    }
-
-    // CLI mode: no app store override, always use default
-    // if let Some(custom) = crate::app_store::get_app_config_dir_override() {
-    //     return custom;
-    // }
-
-    home_dir().expect("无法获取用户主目录").join(".cc-switch")
+    env::var_os("CC_SWITCH_CONFIG_DIR")
+        .filter(|dir| !dir.to_string_lossy().trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(default_cli_dir)
 }
 
 /// 校验 CC_SWITCH_CONFIG_DIR 是否为安全的应用专属目录
@@ -406,6 +401,7 @@ fn host_protected_config_paths(allowed_roots: &[PathBuf]) -> Vec<PathBuf> {
     for home in host_homes {
         for sub in [
             ".cc-switch",
+            ".cc-switch-cli",
             ".claude",
             ".claude.json",
             ".codex",
@@ -955,14 +951,14 @@ mod tests {
     }
 
     #[test]
-    fn get_app_config_dir_defaults_to_home_dot_cc_switch() {
+    fn get_app_config_dir_defaults_to_home_dot_cc_switch_cli() {
         let _guard = lock_test_home_and_settings();
         let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", None);
         set_test_home_override(Some(Path::new("/tmp/cc-switch-home-default")));
 
         assert_eq!(
             get_app_config_dir(),
-            PathBuf::from("/tmp/cc-switch-home-default").join(".cc-switch")
+            PathBuf::from("/tmp/cc-switch-home-default").join(".cc-switch-cli")
         );
 
         set_test_home_override(None);
@@ -993,7 +989,7 @@ mod tests {
 
         assert_eq!(
             get_app_config_dir(),
-            PathBuf::from("/tmp/cc-switch-home-blank").join(".cc-switch")
+            PathBuf::from("/tmp/cc-switch-home-blank").join(".cc-switch-cli")
         );
 
         set_test_home_override(None);

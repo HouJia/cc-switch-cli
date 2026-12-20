@@ -237,6 +237,89 @@ const SYNC_PRESERVATION_POLICY: SyncPreservationPolicy = SyncPreservationPolicy 
 };
 
 impl Database {
+    /// One-shot import. Never run normal startup, migrations or recovery on the App file.
+    pub(crate) fn import_app_database(source: &Path) -> Result<PathBuf, AppError> {
+        let target = super::database_path()?;
+        let root = target.parent().expect("database path has a parent");
+        let absolute = std::path::absolute(source).map_err(|e| AppError::io(source, e))?;
+        let source = Self::canonicalize_existing_parent(&absolute)?;
+        let meta = fs::symlink_metadata(&source).map_err(|e| AppError::io(&source, e))?;
+        if !meta.is_file() || meta.len() == 0 || source == target {
+            return Err(AppError::InvalidInput(
+                "Choose a separate, nonempty App SQLite file (no symlinks).".into(),
+            ));
+        }
+
+        crate::config::create_managed_config_dir_all(root)?;
+        #[cfg(unix)]
+        let _lock = super::acquire_database_init_lock(root)?;
+        for name in [
+            "cc-switch.db",
+            "cc-switch.db-wal",
+            "cc-switch.db-shm",
+            "cc-switch.db-journal",
+            "settings.json",
+            "config.json",
+        ] {
+            let path = root.join(name);
+            match fs::symlink_metadata(&path) {
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(AppError::io(&path, e)),
+                Ok(_) => {
+                    return Err(AppError::InvalidInput(format!(
+                        "{} already exists. Nothing was replaced. Use an empty CC_SWITCH_CONFIG_DIR.",
+                        path.display()
+                    )));
+                }
+            }
+        }
+
+        // SQLite backup includes committed WAL pages. Stage on the target volume
+        // so a failed validation never publishes a partial database or sidecars.
+        let staging = tempfile::tempdir_in(root).map_err(|e| AppError::io(root, e))?;
+        let file = NamedTempFile::new_in(staging.path())
+            .map_err(|e| AppError::io(root, e))?
+            .into_temp_path();
+        let mut copy = Connection::open_with_flags(
+            &file,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        {
+            let flags = super::readonly_database_open_flags();
+            let input = Connection::open_with_flags(&source, flags)?;
+            let backup = Backup::new(&input, &mut copy)?;
+            run_sqlite_backup_to_completion(&backup)?;
+        }
+
+        copy.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE;")?;
+        Self::validate_sqlite_integrity(&copy)?;
+        Self::validate_imported_schema(&copy)?;
+        let version = Self::get_user_version(&copy)?;
+        if version > super::SCHEMA_VERSION {
+            return Err(Self::future_schema_error(version));
+        }
+        Self::create_tables_on_conn(&copy)?;
+        Self::apply_schema_migrations_on_conn(&copy)?;
+        Self::validate_imported_schema_contract(&copy)?;
+        let active: bool = copy.query_row(
+            "SELECT EXISTS(SELECT 1 FROM proxy_config
+             WHERE enabled OR proxy_enabled OR live_takeover_active)
+             OR EXISTS(SELECT 1 FROM proxy_live_backup)",
+            [],
+            |row| row.get(0),
+        )?;
+        if active {
+            return Err(AppError::InvalidInput(
+                "Disable App proxy and restore live configs before importing.".into(),
+            ));
+        }
+        Self::validate_sqlite_integrity(&copy)?;
+        copy.close().map_err(|(_, e)| AppError::from(e))?;
+        file.persist_noclobber(&target)
+            .map_err(|e| AppError::io(&target, e.error))?;
+        Ok(target)
+    }
+
     /// Create the normal SQLite snapshot before a schema migration has
     /// quiesced an older daemon. SQLite's online backup API gives us a
     /// consistent source snapshot while the daemon remains available; if the
@@ -1639,6 +1722,62 @@ mod tests {
     use rusqlite::{backup::StepResult, Connection};
     use std::fs;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn app_import_includes_wal_and_never_replaces_a_cli_database() -> Result<(), AppError> {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let source = home.path().join(".cc-switch/cc-switch.db");
+        drop(Database::init()?);
+        let app = Connection::open(&source)?;
+        app.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")?;
+        seed_provider(&app, "only-in-wal")?;
+        let original = fs::read(&source).unwrap();
+        assert!(Database::import_app_database(&source).is_err());
+
+        std::env::remove_var("CC_SWITCH_CONFIG_DIR");
+        let imported = Database::import_app_database(&source)?;
+        let expected = home.path().join(".cc-switch-cli/cc-switch.db");
+        assert_eq!(imported, expected.canonicalize().unwrap());
+        assert_eq!(fs::read(&source).unwrap(), original);
+        let copy = Connection::open(&imported)?;
+        let count: i64 = copy.query_row(
+            "SELECT COUNT(*) FROM providers WHERE id='only-in-wal'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(count, 1);
+        copy.execute("DELETE FROM providers WHERE id='only-in-wal'", [])?;
+        assert!(Database::import_app_database(&source).is_err());
+        let remove = "DELETE FROM providers WHERE id='only-in-wal'";
+        assert_eq!(app.execute(remove, [])?, 1);
+        assert_eq!(copy.execute(remove, [])?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn app_import_rejects_invalid_or_active_sources_before_publication() -> Result<(), AppError> {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        drop(Database::init()?);
+        let source = home.path().join(".cc-switch/cc-switch.db");
+        let app = Connection::open(&source)?;
+        let custom = home.path().join("private-cli");
+        std::env::set_var("CC_SWITCH_CONFIG_DIR", &custom);
+        let dest = custom.join("cc-switch.db");
+        let unrelated = home.path().join("other.db");
+        assert!(Database::import_app_database(&unrelated).is_err());
+        assert!(!unrelated.exists());
+        let other = Connection::open(&unrelated)?;
+        other.execute_batch("CREATE TABLE other (id INTEGER);")?;
+        assert!(Database::import_app_database(&unrelated).is_err());
+        app.execute_batch("UPDATE proxy_config SET enabled=1;")?;
+        assert!(Database::import_app_database(&source).is_err());
+        app.execute_batch("UPDATE proxy_config SET enabled=0; PRAGMA user_version=99999;")?;
+        assert!(Database::import_app_database(&source).is_err());
+        assert!(!dest.exists());
+        Ok(())
+    }
 
     fn seed_provider(conn: &Connection, id: &str) -> Result<(), AppError> {
         conn.execute(

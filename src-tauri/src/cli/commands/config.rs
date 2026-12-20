@@ -19,6 +19,12 @@ pub enum ConfigCommand {
     Show,
     /// Show configuration file path
     Path,
+    /// Copy a trusted App SQLite database into an unused CLI store (before first launch)
+    ImportApp {
+        /// Source database file (default: ~/.cc-switch/cc-switch.db)
+        #[arg(long)]
+        from: Option<PathBuf>,
+    },
     /// Export configuration to file
     Export {
         /// Output file path
@@ -71,7 +77,7 @@ impl ConfigCommand {
     /// Returns whether running this subcommand requires eager `AppState` / DB startup.
     pub fn requires_startup_state(&self) -> bool {
         match self {
-            ConfigCommand::Path => false,
+            ConfigCommand::Path | ConfigCommand::ImportApp { .. } => false,
             ConfigCommand::Common(config_common::CommonConfigCommand::Format { .. }) => false,
             ConfigCommand::OpenClaw(cmd) => matches!(
                 cmd,
@@ -97,6 +103,14 @@ pub fn execute_with_state(
     match cmd {
         ConfigCommand::Show => show_config(initial_state),
         ConfigCommand::Path => show_path(),
+        ConfigCommand::ImportApp { from } => {
+            let home = crate::config::get_home_dir();
+            let source = from.unwrap_or_else(|| home.join(".cc-switch/cc-switch.db"));
+            let path = crate::database::Database::import_app_database(&source)?;
+            println!("Imported SQLite snapshot into {}", path.display());
+            println!("Verify providers before switching. External files were not copied.");
+            Ok(())
+        }
         ConfigCommand::Export { file } => export_config(&file),
         ConfigCommand::Import { file } => import_config(&file, initial_state),
         ConfigCommand::Backup { name } => backup_config(name.as_deref()),
@@ -157,7 +171,7 @@ fn show_path() -> Result<(), AppError> {
         }
     } else {
         println!("\n{} Database file does not exist", error("✗"));
-        println!("{}", info("Run cc-switch once to create the database."));
+        println!("{}", info("Run cc-switch config import-app before first launch to copy App data."));
     }
 
     // Show backup directory

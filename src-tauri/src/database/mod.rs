@@ -487,7 +487,7 @@ impl Database {
 
     /// 初始化数据库连接并创建表
     ///
-    /// 数据库文件位于 `~/.cc-switch/cc-switch.db`
+    /// 数据库文件位于 `~/.cc-switch-cli/cc-switch.db`
     pub fn init() -> Result<Self, AppError> {
         Self::init_impl(true)
     }

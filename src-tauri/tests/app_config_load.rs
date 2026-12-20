@@ -172,7 +172,7 @@ fn update_settings_persists_openclaw_override_dir() {
     };
     update_settings(settings).expect("save settings with openclaw override");
 
-    let path = home.join(".cc-switch").join("settings.json");
+    let path = home.join(".cc-switch-cli").join("settings.json");
     let raw = fs::read_to_string(&path).expect("read settings.json");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse settings.json");
     assert_eq!(
@@ -196,7 +196,7 @@ fn update_settings_persists_hermes_override_dir() {
     };
     update_settings(settings).expect("save settings with hermes override");
 
-    let path = home.join(".cc-switch").join("settings.json");
+    let path = home.join(".cc-switch-cli").join("settings.json");
     let raw = fs::read_to_string(&path).expect("read settings.json");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse settings.json");
     assert_eq!(
@@ -234,7 +234,7 @@ fn update_settings_uses_cc_switch_config_dir_override_for_settings_path() {
             .and_then(|entry| entry.as_str()),
         Some("~/custom-openclaw")
     );
-    let default_settings = home.join(".cc-switch").join("settings.json");
+    let default_settings = home.join(".cc-switch-cli").join("settings.json");
     assert_ne!(
         override_settings, default_settings,
         "override path should differ from default path"
