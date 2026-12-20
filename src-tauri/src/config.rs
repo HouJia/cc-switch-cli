@@ -95,7 +95,9 @@ pub fn get_claude_settings_path() -> PathBuf {
 /// Device-local state must stay out of the desktop App's store even when
 /// CC_SWITCH_CONFIG_DIR points at a synced directory.
 pub(crate) fn default_cli_dir() -> PathBuf {
-    home_dir().expect("无法获取用户主目录").join(".cc-switch-cli")
+    home_dir()
+        .expect("无法获取用户主目录")
+        .join(".cc-switch-cli")
 }
 
 pub fn get_app_config_dir() -> PathBuf {

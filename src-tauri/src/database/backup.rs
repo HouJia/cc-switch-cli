@@ -238,6 +238,7 @@ const SYNC_PRESERVATION_POLICY: SyncPreservationPolicy = SyncPreservationPolicy 
 
 impl Database {
     /// One-shot import. Never run normal startup, migrations or recovery on the App file.
+    #[cfg(any(feature = "cli", test))]
     pub(crate) fn import_app_database(source: &Path) -> Result<PathBuf, AppError> {
         let target = super::database_path()?;
         let root = target.parent().expect("database path has a parent");

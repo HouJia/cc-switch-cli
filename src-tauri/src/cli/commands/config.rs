@@ -171,7 +171,10 @@ fn show_path() -> Result<(), AppError> {
         }
     } else {
         println!("\n{} Database file does not exist", error("✗"));
-        println!("{}", info("Run cc-switch config import-app before first launch to copy App data."));
+        println!(
+            "{}",
+            info("Run cc-switch config import-app before first launch to copy App data.")
+        );
     }
 
     // Show backup directory
