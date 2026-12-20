@@ -56,6 +56,18 @@ cc-switch -a claude provider current
 
 **一度のインストールで、独立した二つのコマンドを利用できます。** 各配布パッケージに `cc-switch` と `cc-switch-migrate` を同梱します。旧版からは新しいインストーラーを一度実行し、以後は `cc-switch update` で両方を更新できます。`src-tauri/migrate/` の移行ツールは CLI を起動せずに使えます。初回の全体コピーとは別に、作成済みの DB 間では何度でも選択して転送できます。
 
+**対話操作**。両方のアプリとプロキシを停止し、端末で `cc-switch-migrate` を実行します。`1` は App → CLI、`2` は CLI → App です。名前、アプリ、追加・上書きを確認して番号（例 `2,5`）を入力します。`m` は不足分すべてを選択します。確認画面で `y` を入力するとバックアップ後に書き込みます。Enter で中止します。DB が変更されたら選び直します。ID の入力は不要です。
+
+**スクリプト**。プレビュー各行の最初の引用符内が `--item` 用のキーです。インストールされるコマンドは `cc-switch` と `cc-switch-migrate` です。インストーラーは同じ場所に次の短縮コマンドも作成します。既存の同名コマンドは維持し、シェルの別名設定は変更しません。旧版からは一度インストーラーを再実行してください。以降は本体の更新に追従します。手動で展開した場合は正式名の二つだけです。
+
+```text
+ccs     → cc-switch
+ccsm    → cc-switch-migrate
+ccscc   → cc-switch -a claude
+ccscx   → cc-switch -a codex
+ccsag   → cc-switch -a agy
+```
+
 ```sh
 cc-switch-migrate from-app
 cc-switch-migrate to-app

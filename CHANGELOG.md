@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Jace — 2026-12-20
 
+- Install short commands ccs, ccsm, ccscc, ccscx and ccsag beside the binaries without replacing existing commands.
+
+- Run `cc-switch-migrate` without arguments in a terminal to pick a direction and records by number. Review changes before confirming. Existing scripting flags are unchanged.
+
 - Bundle standalone `cc-switch-migrate` with the CLI on all Jace platforms. Preview either direction, add missing providers, prompts and MCP servers, or overwrite selected keys after a transactional backup.
 
 - Default to a separate `~/.cc-switch-cli` store. Existing nonblank directory overrides still take precedence.

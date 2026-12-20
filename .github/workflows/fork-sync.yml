@@ -437,6 +437,8 @@ jobs:
           set -euo pipefail
           export CC_SWITCH_INSTALL_DIR="$RUNNER_TEMP/jace-install"
           curl -fsSL "https://github.com/HouJia/cc-switch-cli/releases/download/$CC_SWITCH_VERSION/install.sh" | bash
+          "$CC_SWITCH_INSTALL_DIR/ccs" --version | grep -F 'Jace fork'
+          "$CC_SWITCH_INSTALL_DIR/ccsm" --version | grep -F cc-switch-migrate
           "$CC_SWITCH_INSTALL_DIR/cc-switch-migrate" --help | grep -F to-app
           "$CC_SWITCH_INSTALL_DIR/cc-switch" --version | grep -F 'Jace fork'
           "$CC_SWITCH_INSTALL_DIR/cc-switch" update --check --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isAlreadyLatest"] and d["targetTag"] == __import__("os").environ["CC_SWITCH_VERSION"]'
@@ -455,6 +457,8 @@ jobs:
           if ((& $binary --version) -notmatch 'Jace fork') { throw 'Unexpected version' }
           & (Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch-migrate.exe') --version
           if ($LASTEXITCODE -ne 0) { throw 'Migration tool unavailable' }
+          if ((& (Join-Path $env:CC_SWITCH_INSTALL_DIR 'ccsm.cmd') --version) -notmatch 'cc-switch-migrate') { throw 'Unexpected migration shortcut' }
+          if ((& (Join-Path $env:CC_SWITCH_INSTALL_DIR 'ccs.cmd') --version) -notmatch 'Jace fork') { throw 'Unexpected CLI shortcut' }
           $check = (& $binary update --check --json | ConvertFrom-Json)
           if (-not $check.isAlreadyLatest -or $check.targetTag -ne $env:CC_SWITCH_VERSION) { throw 'Wrong release tag' }
           & $binary update

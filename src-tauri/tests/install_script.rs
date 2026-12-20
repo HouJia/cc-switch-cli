@@ -327,3 +327,49 @@ fn jace_install_uses_only_pinned_fork_assets() {
         .unwrap()
         .contains("Jace fork"));
 }
+
+#[test]
+#[serial]
+fn short_commands_follow_updates_and_forward_arguments() {
+    let h = Harness::new();
+    let output = h.run(&[], None);
+    assert!(output.status.success(), "{output:?}");
+    // Replace both targets after installation and ensure no launcher is a stale copy.
+    for target in ["cc-switch", "cc-switch-migrate"] {
+        write_executable(
+            &h.install_dir.join(target),
+            "#!/bin/sh\nprintf '%s\\n' \"${0##*/}\" \"$@\"\n",
+        );
+    }
+    for (short, prefix) in [
+        ("ccs", "cc-switch"),
+        ("ccsm", "cc-switch-migrate"),
+        ("ccscc", "cc-switch\n-a\nclaude"),
+        ("ccscx", "cc-switch\n-a\ncodex"),
+        ("ccsag", "cc-switch\n-a\nagy"),
+    ] {
+        let result = Command::new(h.install_dir.join(short))
+            .args(["two words", "*"])
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap(),
+            format!("{prefix}\ntwo words\n*\n")
+        );
+    }
+}
+
+#[test]
+#[serial]
+fn short_commands_leave_existing_names_alone() {
+    let h = Harness::new();
+    let custom = h.install_dir.join("ccs");
+    let other = h.fakebin.join("ccsm");
+    write_executable(&custom, "#!/bin/sh\nexit 17\n");
+    write_executable(&other, "#!/bin/sh\nexit 18\n");
+    let output = h.run(&[("CC_SWITCH_FORCE", "1")], None);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(fs::read_to_string(custom).unwrap(), "#!/bin/sh\nexit 17\n");
+    assert!(!h.install_dir.join("ccsm").exists());
+}

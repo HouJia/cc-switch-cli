@@ -268,6 +268,22 @@ install_binary() {
   mv -f "$staged_target" "$TARGET"
 }
 
+# Keep launchers next to their targets so native updates need no alias refresh.
+install_short_command() {
+  local short="$1" binary="$2" app="${3:-}" dest="$INSTALL_DIR/$1" staged
+  if [[ -e "$dest" || -L "$dest" ]] || command -v "$short" >/dev/null 2>&1; then
+    warn "Keeping existing command $short. Use $binary${app:+ -a $app} if needed."
+    return 0
+  fi
+  staged="$(mktemp "$INSTALL_DIR/.cc-switch-short.XXXXXX")"
+  STAGED_FILES+=("$staged")
+  printf '#!/bin/sh\nexec "$(dirname "$0")/%s"%s "$@"\n' "$binary" "${app:+ -a $app}" > "$staged"
+  chmod 755 "$staged"
+  if ! ln "$staged" "$dest"; then
+    warn "Could not create $dest. Use $binary${app:+ -a $app}."
+  fi
+}
+
 check_path_shadow() {
   local resolved
   resolved="$(command -v "${BIN_NAME}" 2>/dev/null || true)"
@@ -373,6 +389,11 @@ main() {
   info "Installed ${BIN_NAME} from ${VERSION} to ${TARGET}"
   info "Jace defaults to ~/.cc-switch-cli. To copy App data, run cc-switch config import-app before first launch."
   info "Run cc-switch update to upgrade Jace."
+  install_short_command ccs cc-switch
+  install_short_command ccsm cc-switch-migrate
+  install_short_command ccscc cc-switch claude
+  install_short_command ccscx cc-switch codex
+  install_short_command ccsag cc-switch agy
   check_path_shadow
   check_path
   local shell_name

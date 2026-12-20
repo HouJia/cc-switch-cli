@@ -54,6 +54,18 @@ cc-switch -a claude provider current
 
 **安装一次，两个独立命令。** 同一个平台压缩包包含 `cc-switch` 和 `cc-switch-migrate`。旧版用户请先重新运行新版安装脚本一次，之后 `cc-switch update` 一起升级。迁移程序无需启动主程序，源码独立放在 `src-tauri/migrate/`。首次整库复制仍用上面的 `config import-app`。已有两个库时可以随时按需迁移。
 
+**手动使用**。在终端直接运行 `cc-switch-migrate`，无需查 ID。先关闭两端和代理。输入 `1` 从 App 迁入 CLI，或输入 `2` 从 CLI 写回 App。列表按类型、应用和名称排列，标明新增或覆盖，并列出目标旧名称。输入编号（如 `2,5`）多选，或输入 `m` 选择全部缺项。核对清单后输入 `y` 才会备份并写入，直接回车取消。选择过程中数据库发生变化时会停止，重新打开菜单后再选。
+
+**脚本使用**。下列预览每行的第一段引号内是完整条目键（例如 `provider:claude:example-id`），直接复制到 `--item` 后面即可。项目安装的命令名是 `cc-switch` 和 `cc-switch-migrate`，安装脚本还在同一目录创建以下短命令。不会写入 Shell 别名，遇到同名命令会保留并提示。旧版用户需要重新运行一次安装脚本来添加这些入口，后续升级自动跟随完整命令。手动解压仅得到两个完整命令。
+
+```text
+ccs     → cc-switch
+ccsm    → cc-switch-migrate
+ccscc   → cc-switch -a claude
+ccscx   → cc-switch -a codex
+ccsag   → cc-switch -a agy
+```
+
 ```sh
 cc-switch-migrate from-app
 cc-switch-migrate to-app

@@ -56,6 +56,18 @@ cc-switch -a claude provider current
 
 **One installation, two independent commands.** The platform archive includes `cc-switch` and `cc-switch-migrate`. Re-run the new installer once when upgrading from a single-binary release. Subsequent `cc-switch update` runs upgrade both. The standalone tool in `src-tauri/migrate/` needs no running CLI. Use the optional full import above for an empty CLI store, or transfer selected records between two initialized stores at any time.
 
+**Interactive use**. Quit both programs and disable proxies. Run `cc-switch-migrate` in a terminal. Choose `1` for App → CLI or `2` for CLI → App. Review names, applications and add/replace labels. Enter row numbers like `2,5`, or `m` for all missing records. Confirm with `y` to back up and write, or press Enter to cancel. If either database changes, start over. No ID lookup is needed.
+
+**Scripts**. The first quoted field on each preview row is the exact `--item` key. Installers provide `cc-switch` and `cc-switch-migrate`. The installer also creates these short commands beside the binaries, leaving shell aliases and existing commands intact. Re-run the installer once to add them to an older installation. They follow native updates. Manually unpacking the archive provides only the two full names.
+
+```text
+ccs     → cc-switch
+ccsm    → cc-switch-migrate
+ccscc   → cc-switch -a claude
+ccscx   → cc-switch -a codex
+ccsag   → cc-switch -a agy
+```
+
 ```sh
 cc-switch-migrate from-app
 cc-switch-migrate to-app

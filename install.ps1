@@ -161,6 +161,31 @@ function Install-CcSwitch {
         Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # Use sibling launchers so an update never leaves stale copies of the binaries.
+    $shortcuts = [ordered]@{
+        ccs   = '"%~dp0cc-switch.exe"'
+        ccsm  = '"%~dp0cc-switch-migrate.exe"'
+        ccscc = '"%~dp0cc-switch.exe" -a claude'
+        ccscx = '"%~dp0cc-switch.exe" -a codex'
+        ccsag = '"%~dp0cc-switch.exe" -a agy'
+    }
+    foreach ($short in $shortcuts.Keys) {
+        $dest = Join-Path $installDir "$short.cmd"
+        $conflict = Get-Command -Name $short -ErrorAction SilentlyContinue
+        if ($conflict -or (Test-Path -LiteralPath (Join-Path $installDir $short)) -or
+            (Get-ChildItem -LiteralPath $installDir -Filter "$short.*" -Force)) {
+            Write-Warn "Keeping existing command $short."
+            continue
+        }
+        try {
+            $stream = [IO.File]::Open($dest, [IO.FileMode]::CreateNew)
+            try {
+                $bytes = [Text.Encoding]::ASCII.GetBytes('@' + $shortcuts[$short] + " %*`r`n")
+                $stream.Write($bytes, 0, $bytes.Length)
+            } finally { $stream.Dispose() }
+        } catch { Write-Warn "Could not create $dest. Use the full command." }
+    }
+
     # --- user PATH ---
     # Read the raw registry value so entries such as %USERPROFILE%\bin stay
     # unexpanded, and write it back with its existing kind (REG_EXPAND_SZ if new).
