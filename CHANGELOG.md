@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Jace — 2026-12-20
 
+- Navigate migration with arrow keys, Space, A, M and Esc. Review selected changes before pressing y. Keep numeric selection and scripted transfers.
+
 - Install short commands ccs, ccsm, ccscc, ccscx and ccsag beside the binaries without replacing existing commands.
 
 - Run `cc-switch-migrate` without arguments in a terminal to pick a direction and records by number. Review changes before confirming. Existing scripting flags are unchanged.
