@@ -15,7 +15,8 @@ enum Direction {
 #[command(name = "cc-switch-migrate", version)]
 struct Options {
     #[arg(value_enum)]
-    direction: Direction,
+    /// Omit in a terminal to choose by name and number.
+    direction: Option<Direction>,
     #[arg(long)]
     app_db: Option<PathBuf>,
     #[arg(long)]
@@ -172,7 +173,112 @@ impl Table {
     }
 }
 
+fn ask(input: &mut impl std::io::BufRead, prompt: &str) -> Result<String> {
+    use std::io::Write;
+    print!("{prompt}");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    input.read_line(&mut line)?;
+    Ok(line.trim().to_string())
+}
+
+fn choose(input: &mut impl std::io::BufRead, labels: &[(String, bool)]) -> Result<BTreeSet<usize>> {
+    let empty = BTreeSet::new();
+    if labels.is_empty() {
+        println!("没有可迁移的条目 / No records.");
+        return Ok(empty);
+    }
+    for (i, (label, _)) in labels.iter().enumerate() {
+        println!("{:>3}. {label}", i + 1);
+    }
+    let selected: BTreeSet<usize> = loop {
+        let line = ask(
+            input,
+            "输入编号 / Select (1,3) · m 全部缺项 / missing · Enter 取消 / cancel > ",
+        )?;
+        if line.is_empty() {
+            return Ok(empty);
+        }
+        if line == "m" {
+            break labels
+                .iter()
+                .enumerate()
+                .filter_map(|(i, (_, exists))| (!exists).then_some(i))
+                .collect();
+        }
+        let parsed: Option<BTreeSet<usize>> = line
+            .replace('，', ",")
+            .split(',')
+            .map(|s| {
+                s.trim()
+                    .parse::<usize>()
+                    .ok()?
+                    .checked_sub(1)
+                    .filter(|n| *n < labels.len())
+            })
+            .collect();
+        if let Some(set) = parsed {
+            break set;
+        }
+        println!("编号无效，请重新选择 / Invalid selection.");
+    };
+    if selected.is_empty() {
+        return Ok(empty);
+    }
+    println!("即将写入 / Review changes");
+    let mut overwrite = false;
+    for &i in &selected {
+        println!("  {}", labels[i].0);
+        overwrite |= labels[i].1;
+    }
+    println!("可能包含凭据，写前自动备份 / May include credentials. Backup before writing.");
+    let prompt = if overwrite {
+        "确认覆盖 / Overwrite selected records? [y/N] "
+    } else {
+        "确认新增 / Add selected records? [y/N] "
+    };
+    if ask(input, prompt)?.eq_ignore_ascii_case("y") {
+        Ok(selected)
+    } else {
+        Ok(empty)
+    }
+}
+
+fn versions(db: &Connection) -> Result<(i64, i64)> {
+    Ok((
+        db.query_row("PRAGMA main.data_version", [], |r| r.get(0))?,
+        db.query_row("PRAGMA src.data_version", [], |r| r.get(0))?,
+    ))
+}
+
 fn run(opts: Options) -> Result<()> {
+    use std::io::IsTerminal;
+    ensure!(
+        opts.direction.is_some()
+            || (std::io::stdin().is_terminal() && std::io::stdout().is_terminal()),
+        "Specify from-app or to-app for scripts. Use --help for examples."
+    );
+    transfer(opts, &mut std::io::stdin().lock())
+}
+
+fn transfer(opts: Options, input: &mut impl std::io::BufRead) -> Result<()> {
+    let interactive = opts.direction.is_none();
+    let direction = if let Some(direction) = opts.direction {
+        direction
+    } else {
+        ensure!(
+            !opts.apply && !opts.overwrite && !opts.missing && opts.item.is_empty(),
+            "Specify from-app or to-app when using flags that select or write records."
+        );
+        println!("配置迁移 / Transfer\n  1. App → CLI\n  2. CLI → App");
+        match ask(input, "选择方向 / Direction (Enter 取消 / cancel) > ")?.as_str() {
+            "1" => Direction::FromApp,
+            "2" => Direction::ToApp,
+            "" => return Ok(()),
+            _ => anyhow::bail!("方向无效，未写入 / Invalid direction, no writes."),
+        }
+    };
+
     let home = dirs::home_dir().context("Home directory unavailable")?;
     let app = regular(
         opts.app_db
@@ -186,7 +292,16 @@ fn run(opts: Options) -> Result<()> {
             .join("cc-switch.db")
     }))?;
     ensure!(app != cli, "Choose two distinct databases");
-    let (source, target) = match opts.direction {
+    if interactive {
+        println!(
+            "{}",
+            match direction {
+                Direction::FromApp => "App → CLI",
+                Direction::ToApp => "CLI → App",
+            }
+        );
+    }
+    let (source, target) = match direction {
         Direction::FromApp => (app, cli),
         Direction::ToApp => (cli, app),
     };
@@ -197,7 +312,7 @@ fn run(opts: Options) -> Result<()> {
         "Specify --item or --missing before --apply"
     );
     println!("{} -> {}", source.display(), target.display());
-    let mode = if opts.apply {
+    let mode = if opts.apply || interactive {
         OpenFlags::SQLITE_OPEN_READ_WRITE
     } else {
         OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -211,6 +326,7 @@ fn run(opts: Options) -> Result<()> {
         url::Url::from_file_path(source).map_err(|_| anyhow::anyhow!("Invalid source path"))?;
     uri.set_query(Some("mode=ro"));
     db.execute("ATTACH DATABASE ?1 AS src", [uri.as_str()])?;
+    let before = versions(&db)?;
     let tx = db.transaction_with_behavior(if opts.apply {
         TransactionBehavior::Immediate
     } else {
@@ -227,10 +343,11 @@ fn run(opts: Options) -> Result<()> {
         ensure!(!busy, "Disable proxies and restore live configs first");
     }
     let mut plan = Vec::new();
+    let mut labels = Vec::new();
     for table in TABLES {
         let scope = if table.scoped { "app_type" } else { "''" };
         let mut stmt = tx.prepare(&format!(
-            "SELECT id,{scope},name FROM src.{} ORDER BY 2,1",
+            "SELECT id,{scope},name FROM src.{} ORDER BY 2,3,1",
             table.name
         ))?;
         let mut rows = stmt.query([])?;
@@ -247,15 +364,35 @@ fn run(opts: Options) -> Result<()> {
             if selected && !pending.remove(&key) {
                 continue;
             }
-            let exists: bool = tx.query_row(
+            let current: Option<String> = tx.query_row(
                 &format!(
-                    "SELECT EXISTS(SELECT 1 FROM main.{} WHERE {})",
+                    "SELECT max(name) FROM main.{} WHERE {}",
                     table.name,
                     table.predicate()
                 ),
                 params![id, app],
                 |r| r.get(0),
             )?;
+            let exists = current.is_some();
+            if interactive {
+                let kind = match table.kind {
+                    "provider" => "供应商 / Provider",
+                    "prompt" => "提示词 / Prompt",
+                    _ => "MCP",
+                };
+                let action = match current {
+                    Some(old) => format!("覆盖 / Replace {old:?} → {name:?}"),
+                    None => format!("新增 / Add {name:?}"),
+                };
+                let scope = if table.scoped {
+                    format!(" · {app:?}")
+                } else {
+                    String::new()
+                };
+                labels.push((format!("[{kind}{scope}] {action}"), exists));
+                plan.push((table, id, app));
+                continue;
+            }
             let action = if !exists {
                 "add"
             } else if opts.overwrite {
@@ -270,7 +407,39 @@ fn run(opts: Options) -> Result<()> {
         }
     }
     ensure!(pending.is_empty(), "Unknown source key(s): {pending:?}");
-    if !opts.apply || plan.is_empty() {
+    let tx = if interactive {
+        // Do not lock either store while the operator reviews the selection.
+        tx.rollback()?;
+        // Include IDs only when two displayed rows would otherwise be identical.
+        let mut counts = std::collections::BTreeMap::new();
+        for (label, _) in &labels {
+            *counts.entry(label.clone()).or_insert(0usize) += 1;
+        }
+        for ((label, _), (_, id, _)) in labels.iter_mut().zip(&plan) {
+            if counts.get(label).copied().unwrap_or(0) > 1 {
+                label.push_str(&format!("  ({id:?})"));
+            }
+        }
+        let chosen = choose(input, &labels)?;
+        if chosen.is_empty() {
+            println!("未写入 / No writes.");
+            return Ok(());
+        }
+        plan = plan
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, row)| chosen.contains(&i).then_some(row))
+            .collect();
+        let write = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        ensure!(
+            before == versions(&write)?,
+            "数据库已变化，请重新选择 / Database changed, review again."
+        );
+        write
+    } else {
+        tx
+    };
+    if (!interactive && !opts.apply) || plan.is_empty() {
         println!("No writes. Planned: {}", plan.len());
         return Ok(());
     }
@@ -310,6 +479,52 @@ mod tests {
         assert!(Options::command()
             .render_version()
             .starts_with("cc-switch-migrate "));
+    }
+
+    #[test]
+    fn interactive_selection_is_explicit() -> Result<()> {
+        let labels = vec![("new".into(), false), ("existing".into(), true)];
+        for text in ["", "2\n", "2\nn\n", "0,3\ny\n\n"] {
+            assert!(choose(&mut text.as_bytes(), &labels)?.is_empty());
+        }
+        assert_eq!(
+            choose(&mut "m\ny\n".as_bytes(), &labels)?,
+            BTreeSet::from([0])
+        );
+        assert_eq!(
+            choose(&mut "2，1,2\ny\n".as_bytes(), &labels)?,
+            BTreeSet::from([0, 1])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn interactive_round_trip() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let app = dir.path().join("app.db");
+        let cli = dir.path().join("cli.db");
+        let a = fixture(&app)?;
+        let c = fixture(&cli)?;
+        a.execute_batch("INSERT INTO prompts(id,app_type,name) VALUES('p','claude','sample')")?;
+        let sync = |text: &str| {
+            let mut opts = Options::parse_from(["cc-switch-migrate"]);
+            opts.app_db = Some(app.clone());
+            opts.cli_db = Some(cli.clone());
+            transfer(opts, &mut text.as_bytes())
+        };
+        sync("1\n1\n\n")?;
+        assert_eq!(
+            c.query_row("SELECT count(*) FROM prompts", [], |r| r.get::<_, i32>(0))?,
+            0
+        );
+        sync("1\nm\ny\n")?;
+        c.execute_batch("UPDATE prompts SET name='updated'")?;
+        sync("2\n1\ny\n")?;
+        assert_eq!(
+            a.query_row("SELECT name FROM prompts", [], |r| r.get::<_, String>(0))?,
+            "updated"
+        );
+        Ok(())
     }
 
     #[test]
