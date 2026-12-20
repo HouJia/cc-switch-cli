@@ -967,7 +967,9 @@ fn init_refuses_v16_migration_while_an_external_process_holds_the_database() {
 #[serial_test::serial]
 fn init_rejects_unsafe_config_dir() {
     let _lock = crate::test_support::lock_test_home_and_settings();
-    let _guard = ConfigDirEnvGuard::set(Path::new("/tmp"));
+    // macOS exposes /tmp as a symlink. Exercise the system-directory guard itself.
+    let temp_root = std::fs::canonicalize("/tmp").unwrap_or_else(|_| PathBuf::from("/tmp"));
+    let _guard = ConfigDirEnvGuard::set(&temp_root);
 
     let err = match Database::init() {
         Ok(_) => panic!("unsafe config dir should fail init"),
@@ -4738,7 +4740,7 @@ fn init_and_backup_work_under_symlinked_home_parent() {
     std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o750)).unwrap();
     let alias = temp.path().join("homes");
     symlink(&homes, &alias).unwrap();
-    let config = alias.join("user/.cc-switch");
+    let config = alias.join("user/.cc-switch-cli");
     let _env = crate::test_support::TestEnvGuard::isolated(&alias.join("user"));
     std::env::remove_var("CC_SWITCH_CONFIG_DIR");
     assert_eq!(crate::config::get_app_config_dir(), config);
@@ -4748,7 +4750,7 @@ fn init_and_backup_work_under_symlinked_home_parent() {
     crate::config::write_json_file(&config.join("settings.json"), &json!({"test": true})).unwrap();
     let backup = db.backup_database_file().unwrap().expect("backup file");
     assert!(backup.is_file());
-    assert!(home.join(".cc-switch/cc-switch.db").is_file());
+    assert!(home.join(".cc-switch-cli/cc-switch.db").is_file());
     assert_eq!(
         crate::config::read_json_file::<serde_json::Value>(&config.join("settings.json")).unwrap(),
         json!({"test": true})
