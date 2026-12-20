@@ -12,7 +12,7 @@ enum Direction {
 
 /// Preview or copy selected records between two existing CC Switch databases.
 #[derive(Parser)]
-#[command(version)]
+#[command(name = "cc-switch-migrate", version)]
 struct Options {
     #[arg(value_enum)]
     direction: Direction,
@@ -302,6 +302,14 @@ mod tests {
             CREATE TABLE mcp_servers(id TEXT PRIMARY KEY,name,server_config,description,homepage,docs,tags);
             ")?;
         Ok(db)
+    }
+
+    #[test]
+    fn installer_can_identify_migration_binary() {
+        use clap::CommandFactory;
+        assert!(Options::command()
+            .render_version()
+            .starts_with("cc-switch-migrate "));
     }
 
     #[test]
