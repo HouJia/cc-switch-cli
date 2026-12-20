@@ -235,8 +235,8 @@ impl Selection {
 }
 
 fn row_number(index: usize, total: usize) -> String {
-    let width = total.to_string().len().max(2);
-    format!("{:0width$}", index + 1)
+    let width = total.to_string().len();
+    format!("{:>width$}", index + 1)
 }
 
 pub fn choose(direction: Direction, labels: &[(String, bool)]) -> Result<Outcome> {
@@ -318,10 +318,11 @@ mod tests {
     }
     #[test]
     fn numbers_keep_original_list_width() {
-        assert_eq!(row_number(0, 1), "01");
-        assert_eq!(row_number(8, 30), "09");
+        assert_eq!(row_number(0, 1), "1");
+        assert_eq!(row_number(0, 30), " 1");
+        assert_eq!(row_number(8, 30), " 9");
         assert_eq!(row_number(9, 30), "10");
-        assert_eq!(row_number(0, 100), "001");
+        assert_eq!(row_number(0, 100), "  1");
         assert_eq!(row_number(99, 100), "100");
     }
 

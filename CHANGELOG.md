@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Jace — 2026-12-20
 
-- Pad migration row numbers to at least two digits and preserve them in review. Press I to invert all checkboxes in the selection list.
+- Right-align migration row numbers with spaces and preserve them in review. Press I to invert all checkboxes in the selection list.
 
 - Navigate migration with arrow keys, Space, A, M and Esc. Review selected changes before pressing y. Keep numeric selection and scripted transfers.
 
