@@ -19,7 +19,7 @@
 
 ## Jace エディションの目的
 
-CC-Switch CLI · Jace は [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) を独自にメンテナンスする派生版です。元の CLI は [CC Switch](https://github.com/farion1231/cc-switch) に基づいています。上流の CLI 機能を引き継ぎ、macOS で Claude Code と Claude Desktop を併用するユーザー向けにプロバイダー選択の連動を追加しました。
+CC-Switch CLI · Jace は [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) を独自にメンテナンスする派生版です。元の CLI は [CC Switch](https://github.com/farion1231/cc-switch) に基づいています。上流の CLI 機能を引き継ぎ、データベースの分離と独立した双方向移行ツールを提供します。macOS で Claude Code と Claude Desktop を併用するユーザー向けにプロバイダー選択の連動を追加しました。
 
 プロバイダーを頻繁に切り替えると、Claude Code と Claude Desktop で選択状態がずれることがあります。Jace では Claude のプロバイダーカードを Desktop のネイティブプロファイルに関連付け、各クライアント固有の設定を維持しながら、CLI や TUI から一度の切り替えで両方の選択を変更できます。
 
@@ -51,6 +51,21 @@ cc-switch -a claude provider current
 - 移行は任意です。別の場所からは `cc-switch config import-app --from "/path/to/cc-switch.db"` を使います。信頼できるローカル DB のみ指定してください。読み取り専用で開き、認証情報と履歴を含む DB 全体を SQLite のバックアップ機能で複製し、コピーを検証・移行します。外部の `settings.json`、スキルファイル、ログイン退避データ、バックアップは移行されません。継続的な同期はありません。
 - 既存の DB や設定は上書きしません。新しい専用ディレクトリで再試行してください。互換性やプロキシ復旧のエラー時はバージョンと App の状態を確認します。利用中の DB 本体だけをコピーしないでください。
 - 切り替え前にプロバイダー、モデル、パス、Desktop の関連付けを確認します。元に戻すには CLI を終了し、App を開いてクライアント設定を確認してください。
+
+### 日常の双方向移行
+
+**一度のインストールで、独立した二つのコマンドを利用できます。** 各配布パッケージに `cc-switch` と `cc-switch-migrate` を同梱します。旧版からは新しいインストーラーを一度実行し、以後は `cc-switch update` で両方を更新できます。`src-tauri/migrate/` の移行ツールは CLI を起動せずに使えます。初回の全体コピーとは別に、作成済みの DB 間では何度でも選択して転送できます。
+
+```sh
+cc-switch-migrate from-app
+cc-switch-migrate to-app
+cc-switch-migrate from-app --missing --apply
+cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
+```
+
+両方のプログラムとプロキシを停止し、信頼できるローカル DB（スキーマ 31）を使用します。最初の二行は App → CLI と CLI → App のプレビューです。三行目は不足分を追加し、四行目は指定した App のプロバイダーを更新します。例のキーはプレビューのキーに置き換えてください。`--item` は複数指定でき、既存項目は `--overwrite` がない限り維持されます。`--apply` を省略すると確認のみです。パスは `--app-db` と `--cli-db` で指定できます。
+
+プロバイダー（認証情報とエンドポイントを含む）とプロンプトはアプリと ID、MCP は ID で照合します。移行先のデスクトップ連携、選択、有効状態は維持します。対象外の削除、履歴の転送、クライアントの変更や自動切替は行いません。書き込みは一括処理し、事前に移行先の隣に `cc-switch-before-sync-*.db` を保存します。機密情報を含むため安全に保管してください。復元時は両方を終了し、障害時の DB とログを保管して SQLite の `.restore` を使います。
 
 ### どちらのエディションを選ぶべきか
 

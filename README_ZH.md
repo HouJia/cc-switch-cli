@@ -17,7 +17,7 @@
 
 ## 为什么有 Jace 修订版？
 
-CC-Switch CLI · Jace 是 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 的独立维护版本，继承自 [CC Switch](https://github.com/farion1231/cc-switch) 生态。它保留上游的终端管理能力，针对同时使用 Claude Code 和 Claude 桌面应用的 macOS 用户增加一项扩展。
+CC-Switch CLI · Jace 是 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 的独立维护版本，继承自 [CC Switch](https://github.com/farion1231/cc-switch) 生态。它保留上游的终端管理能力，默认分库并提供独立的双向迁移工具，在 macOS 上还支持 Claude Code 和 Claude Desktop 联动。
 
 频繁切换模型供应商时，Claude Code 和 Claude Desktop 分别选择供应商容易出现当前选择不一致。Jace 将 Claude 供应商卡片与 Claude Desktop 原生配置绑定，一次全局切换即可协调两个客户端，同时保留它们各自的配置需求，便于人和 AI 通过终端统一管理。
 
@@ -49,6 +49,21 @@ cc-switch -a claude provider current
 - 第二步可跳过。自定义来源请改用 `cc-switch config import-app --from "/path/to/cc-switch.db"`。只导入可信的本机数据库。CLI 以只读方式打开来源，通过 SQLite 备份接口复制包含凭据、历史记录在内的整库，在副本上检查和迁移结构。不会导入外部的 `settings.json`、技能文件、登录暂存或备份目录，不会建立持续同步。
 - 如果已有目标数据库、设置或遗留配置，导入会停止。请保留现有目录，指定全新的私有目录重试。遇到不兼容的数据库版本或代理残留，先检查版本和 App 的代理恢复状态。不要只复制可能仍有未合并日志的数据库主文件。
 - 最后核对实际启用的供应商、模型、目录和桌面绑定，再开始切换。设备设置里的选择可能与库内标记不同。若要回退，退出 CLI 后重新打开原 App 并核对客户端配置。
+
+### 日常双向迁移
+
+**安装一次，两个独立命令。** 同一个平台压缩包包含 `cc-switch` 和 `cc-switch-migrate`。旧版用户请先重新运行新版安装脚本一次，之后 `cc-switch update` 一起升级。迁移程序无需启动主程序，源码独立放在 `src-tauri/migrate/`。首次整库复制仍用上面的 `config import-app`。已有两个库时可以随时按需迁移。
+
+```sh
+cc-switch-migrate from-app
+cc-switch-migrate to-app
+cc-switch-migrate from-app --missing --apply
+cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
+```
+
+先关闭两端及代理，确认是可信的本机数据库（当前支持结构版本 31）。`from-app` 从 App 到 CLI，`to-app` 从 CLI 到 App。前两条只预览，第三条补齐所有缺项，第四条用 CLI 中指定供应商更新 App。把示例键换成预览中的完整键。可重复传入 `--item`，已有项默认跳过。去掉 `--apply` 可先核对覆盖计划。自定义路径用 `--app-db`、`--cli-db`。
+
+按应用和 ID 匹配供应商（含端点和凭据）、提示词，按 ID 匹配 MCP 服务。同名不同 ID 视为不同项。覆盖会替换所选条目的共享配置，保留目标端的桌面绑定、当前选择和启用状态。不会删除目标独有条目、同步历史、改写客户端文件或自动切换。写入前在目标库旁生成 `cc-switch-before-sync-*.db`，整批失败回滚。快照含敏感数据，请妥善保管。需要恢复时退出两端，保留故障库及其日志，用 SQLite 的 `.restore` 从快照恢复目标库。重新打开目标端核对后再切换。
 
 ### 我应该选择哪个版本？
 

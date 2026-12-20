@@ -72,12 +72,17 @@ impl Harness {
             "#!/usr/bin/env bash\necho new build '(Jace fork)'\n",
         );
 
+        write_executable(
+            &payload_dir.join("cc-switch-migrate"),
+            "#!/usr/bin/env bash\necho cc-switch-migrate\n",
+        );
         let status = Command::new("tar")
             .arg("-czf")
             .arg(&archive_path)
             .arg("-C")
             .arg(&payload_dir)
             .arg("cc-switch")
+            .arg("cc-switch-migrate")
             .status()
             .expect("tar should run");
         assert!(status.success(), "tar should create archive");
@@ -308,6 +313,11 @@ fn jace_install_uses_only_pinned_fork_assets() {
     let harness = Harness::new();
     let output = harness.run(&[], None);
     assert!(output.status.success(), "{:?}", output);
+    assert!(Command::new(harness.install_dir.join("cc-switch-migrate"))
+        .arg("--version")
+        .status()
+        .unwrap()
+        .success());
     let requests = fs::read_to_string(harness.logs_dir.join("requested-urls")).unwrap();
     assert!(requests
         .lines()

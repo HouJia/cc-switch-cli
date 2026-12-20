@@ -19,7 +19,7 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
 
 ## Why the Jace edition exists
 
-CC-Switch CLI · Jace is an independently maintained downstream edition of [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli), which is based on [CC Switch](https://github.com/farion1231/cc-switch). It inherits the upstream terminal workflow and adds a focused macOS feature for people who use both Claude Code and the Claude desktop application.
+CC-Switch CLI · Jace is an independently maintained downstream edition of [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli), which is based on [CC Switch](https://github.com/farion1231/cc-switch). It inherits the upstream terminal workflow with separate storage, a standalone two-way transfer utility and a macOS feature for people who use both Claude Code and the Claude desktop application.
 
 When changing model providers regularly, maintaining a separate selection in Claude Desktop is easy to overlook. Jace links a Claude provider card to a native Claude Desktop profile, so one global provider choice coordinates both clients while preserving their separate configuration requirements. This makes CLI-driven provider management practical for people and automation alike.
 
@@ -51,6 +51,21 @@ cc-switch -a claude provider current
 2. Import is optional. For a custom source use `cc-switch config import-app --from "/path/to/cc-switch.db"` instead. Use only trusted local files. SQLite opens the source read-only and snapshots the entire database, including credentials and history. Validation and schema migrations run on the copy. External `settings.json`, skill files, login stashes and backup folders stay behind. There is no ongoing sync.
 3. An existing destination database, settings or legacy config stops the import. Keep that directory and retry with a fresh private directory. For incompatible schemas or pending proxy recovery, check versions and restore App proxy settings first. Never copy just the main file from a live WAL database.
 4. Verify provider selections, models, paths and Desktop links before switching. Device settings may differ from database flags. To revert, quit the CLI, reopen the App and check the clients.
+
+### Repeatable transfers in either direction
+
+**One installation, two independent commands.** The platform archive includes `cc-switch` and `cc-switch-migrate`. Re-run the new installer once when upgrading from a single-binary release. Subsequent `cc-switch update` runs upgrade both. The standalone tool in `src-tauri/migrate/` needs no running CLI. Use the optional full import above for an empty CLI store, or transfer selected records between two initialized stores at any time.
+
+```sh
+cc-switch-migrate from-app
+cc-switch-migrate to-app
+cc-switch-migrate from-app --missing --apply
+cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
+```
+
+Stop both programs and proxies. Use trusted local databases (schema 31). The first two commands preview App → CLI and CLI → App. The third adds all missing records. The fourth updates one App provider from the CLI. Replace the example key with an exact preview key. Repeat `--item` to select more. Existing keys are skipped unless explicitly selected with `--overwrite`. Omit `--apply` for a dry run. Use `--app-db` and `--cli-db` for custom paths.
+
+Providers (including credentials and endpoints) and prompts match by application and ID, MCP servers by ID. Updates replace shared configuration and preserve local desktop bindings, selection and enablement. No deletion of unrelated records, history transfer, live file changes or automatic switching. Each write batch is transactional and creates a sensitive `cc-switch-before-sync-*.db` snapshot beside the destination. To recover, quit both programs, save the failed database and sidecars, and use SQLite `.restore` on the destination. Verify before switching.
 
 ### Which edition should I use?
 

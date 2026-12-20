@@ -259,7 +259,7 @@ install_binary() {
   local staged_target
   mkdir -p "${INSTALL_DIR}"
   staged_target="$(mktemp "${INSTALL_DIR}/.cc-switch.XXXXXX")"
-  STAGED_FILES=("$staged_target")
+  STAGED_FILES+=("$staged_target")
   cp "${TMP_DIR}/${BIN_NAME}" "$staged_target"
   chmod 755 "$staged_target"
   if [[ -e "$TARGET" ]]; then
@@ -353,6 +353,7 @@ main() {
 
   detect_asset
   confirm_overwrite_if_needed
+  TARGET="${INSTALL_DIR}/cc-switch-migrate" confirm_overwrite_if_needed
 
   TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cc-switch-install.XXXXXX")"
 
@@ -363,7 +364,11 @@ main() {
   if ! "${TMP_DIR}/${BIN_NAME}" --version | grep -Fq "(Jace fork)"; then
     err "Downloaded binary is missing the Jace version marker. No binary was installed or replaced."; exit 1
   fi
+  chmod 755 "${TMP_DIR}/cc-switch-migrate"
+  "${TMP_DIR}/cc-switch-migrate" --version | grep -Fq cc-switch-migrate
+  BIN_NAME=cc-switch-migrate TARGET="${INSTALL_DIR}/cc-switch-migrate" install_binary
   install_binary
+  info "Installed cc-switch-migrate. Run cc-switch-migrate --help for two-way transfers."
 
   info "Installed ${BIN_NAME} from ${VERSION} to ${TARGET}"
   info "Jace defaults to ~/.cc-switch-cli. To copy App data, run cc-switch config import-app before first launch."

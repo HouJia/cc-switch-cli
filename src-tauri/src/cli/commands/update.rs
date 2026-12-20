@@ -227,7 +227,41 @@ fn replace_jace_binary(archive: &Path) -> Result<(), AppError> {
             "The extracted binary does not identify the Jace edition.".into(),
         ));
     }
-    replace_current_binary(&binary)
+    let tool = extract_named_binary(archive, "cc-switch-migrate")?;
+    let current = std::env::current_exe().map_err(|e| AppError::io(&binary, e))?;
+    let parent = current
+        .parent()
+        .ok_or_else(|| AppError::Message("Missing install directory".into()))?;
+    let dest = parent.join(format!("cc-switch-migrate{}", std::env::consts::EXE_SUFFIX));
+    let staging = tempfile::tempdir_in(parent).map_err(|e| AppError::io(parent, e))?;
+    let staged = staging.path().join("new");
+    let old = staging.path().join("previous");
+    fs::copy(&tool, &staged).map_err(|e| AppError::io(&staged, e))?;
+    let had_old = dest.try_exists().map_err(|e| AppError::io(&dest, e))?;
+    if had_old {
+        if !dest.is_file() || dest.is_symlink() {
+            return Err(AppError::Message(
+                "Expected a regular cc-switch-migrate executable".into(),
+            ));
+        }
+        fs::copy(&dest, &old).map_err(|e| AppError::io(&old, e))?;
+    }
+    fs::rename(&staged, &dest).map_err(|e| AppError::io(&dest, e))?;
+    if let Err(error) = replace_current_binary(&binary) {
+        let rollback = if had_old {
+            fs::rename(&old, &dest)
+        } else {
+            fs::remove_file(&dest)
+        };
+        if let Err(e) = rollback {
+            return Err(AppError::Message(format!(
+                "{error}. Migration tool rollback failed: {e}. Check {}",
+                staging.keep().display()
+            )));
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 async fn execute_jace(cmd: UpdateCommand) -> Result<(), AppError> {
@@ -1248,6 +1282,10 @@ fn parse_sha256_digest(digest: &str) -> Option<String> {
 }
 
 fn extract_binary(archive_path: &Path) -> Result<PathBuf, AppError> {
+    extract_named_binary(archive_path, BINARY_NAME)
+}
+
+fn extract_named_binary(archive_path: &Path, binary_name: &str) -> Result<PathBuf, AppError> {
     let extract_dir = archive_path
         .parent()
         .ok_or_else(|| AppError::Message("Invalid archive path".to_string()))?
@@ -1255,14 +1293,18 @@ fn extract_binary(archive_path: &Path) -> Result<PathBuf, AppError> {
     fs::create_dir_all(&extract_dir).map_err(|e| AppError::io(&extract_dir, e))?;
 
     if cfg!(windows) {
-        extract_zip_binary(archive_path, &extract_dir)
+        extract_zip_binary(archive_path, &extract_dir, binary_name)
     } else {
-        extract_tar_binary(archive_path, &extract_dir)
+        extract_tar_binary(archive_path, &extract_dir, binary_name)
     }
 }
 
 #[cfg(not(windows))]
-fn extract_tar_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf, AppError> {
+fn extract_tar_binary(
+    archive_path: &Path,
+    extract_dir: &Path,
+    binary_name: &str,
+) -> Result<PathBuf, AppError> {
     let file = fs::File::open(archive_path).map_err(|e| AppError::io(archive_path, e))?;
     let decoder = GzDecoder::new(file);
     let mut archive = Archive::new(decoder);
@@ -1281,11 +1323,11 @@ fn extract_tar_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
         let entry_path = entry
             .path()
             .map_err(|e| AppError::Message(format!("Failed to inspect archive entry path: {e}")))?;
-        if entry_path.file_name().and_then(|name| name.to_str()) != Some(BINARY_NAME) {
+        if entry_path.file_name().and_then(|name| name.to_str()) != Some(binary_name) {
             continue;
         }
 
-        let binary_path = extract_dir.join(BINARY_NAME);
+        let binary_path = extract_dir.join(binary_name);
         let mut output =
             fs::File::create(&binary_path).map_err(|e| AppError::io(&binary_path, e))?;
         std::io::copy(&mut entry, &mut output)
@@ -1302,23 +1344,31 @@ fn extract_tar_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
     }
 
     Err(AppError::Message(format!(
-        "Extracted archive does not contain expected binary: {BINARY_NAME}"
+        "Extracted archive does not contain expected binary: {binary_name}"
     )))
 }
 
 #[cfg(not(windows))]
-fn extract_zip_binary(_archive_path: &Path, _extract_dir: &Path) -> Result<PathBuf, AppError> {
+fn extract_zip_binary(
+    _archive_path: &Path,
+    _extract_dir: &Path,
+    _binary_name: &str,
+) -> Result<PathBuf, AppError> {
     Err(AppError::Message(
         "ZIP extraction is only supported on Windows.".to_string(),
     ))
 }
 
 #[cfg(windows)]
-fn extract_zip_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf, AppError> {
+fn extract_zip_binary(
+    archive_path: &Path,
+    extract_dir: &Path,
+    binary_name: &str,
+) -> Result<PathBuf, AppError> {
     let file = fs::File::open(archive_path).map_err(|e| AppError::io(archive_path, e))?;
     let mut zip = zip::ZipArchive::new(file)
         .map_err(|e| AppError::Message(format!("Failed to open ZIP archive: {e}")))?;
-    let binary_filename = format!("{BINARY_NAME}.exe");
+    let binary_filename = format!("{binary_name}.exe");
 
     let mut entry = zip.by_name(&binary_filename).map_err(|_| {
         AppError::Message(format!("ZIP archive does not contain {binary_filename}"))
@@ -1333,7 +1383,11 @@ fn extract_zip_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
 }
 
 #[cfg(windows)]
-fn extract_tar_binary(_archive_path: &Path, _extract_dir: &Path) -> Result<PathBuf, AppError> {
+fn extract_tar_binary(
+    _archive_path: &Path,
+    _extract_dir: &Path,
+    _binary_name: &str,
+) -> Result<PathBuf, AppError> {
     Err(AppError::Message(
         "TAR extraction is not supported on Windows.".to_string(),
     ))

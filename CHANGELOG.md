@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Jace — 2026-12-20
 
+- Bundle standalone `cc-switch-migrate` with the CLI on all Jace platforms. Preview either direction, add missing providers, prompts and MCP servers, or overwrite selected keys after a transactional backup.
+
 - Default to a separate `~/.cc-switch-cli` store. Existing nonblank directory overrides still take precedence.
 - Before first launch, optionally run `cc-switch config import-app` to copy a trusted App database. The command validates a staged SQLite backup and refuses to overwrite existing CLI data.
 

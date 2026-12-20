@@ -833,3 +833,27 @@ fn jace_release_tags_require_a_full_commit_sha() {
         assert!(validate_jace_tag(tag).is_err(), "accepted {tag}");
     }
 }
+
+#[cfg(not(windows))]
+#[test]
+fn jace_update_extracts_both_binaries_by_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bundle.tar.gz");
+    let file = std::fs::File::create(&path).unwrap();
+    let gzip = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+    let mut archive = tar::Builder::new(gzip);
+    for name in ["cc-switch", "cc-switch-migrate"] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(name.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        archive
+            .append_data(&mut header, name, name.as_bytes())
+            .unwrap();
+    }
+    archive.into_inner().unwrap().finish().unwrap();
+    for name in ["cc-switch", "cc-switch-migrate"] {
+        let binary = super::extract_named_binary(&path, name).unwrap();
+        assert_eq!(std::fs::read_to_string(binary).unwrap(), name);
+    }
+}

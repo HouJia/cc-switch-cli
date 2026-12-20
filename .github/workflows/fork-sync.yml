@@ -109,7 +109,7 @@ jobs:
           cargo test --locked --lib cli::tui::ui::tests::header_
           cargo test --locked --test claude_desktop_shared
           cargo check --locked --lib --no-default-features
-          cargo build --locked --release --target aarch64-apple-darwin --bin cc-switch
+          cargo build --locked --release --target aarch64-apple-darwin --bin cc-switch --bin cc-switch-migrate
       - name: Package exact tested commit
         if: steps.prepare.outputs.needed == 'true'
         env:
@@ -121,7 +121,7 @@ jobs:
           payload="$RUNNER_TEMP/ccs-fork-payload"
           mkdir -p "$payload"
           cp src-tauri/target/aarch64-apple-darwin/release/cc-switch "$payload/cc-switch-darwin-arm64"
-          tar -czf "$payload/cc-switch-cli-darwin-arm64.tar.gz" -C src-tauri/target/aarch64-apple-darwin/release cc-switch
+          tar -czf "$payload/cc-switch-cli-darwin-arm64.tar.gz" -C src-tauri/target/aarch64-apple-darwin/release cc-switch cc-switch-migrate
           cp install.sh install.ps1 "$payload/"
           "$payload/cc-switch-darwin-arm64" --version | grep -F 'Jace fork'
           "$payload/cc-switch-darwin-arm64" -a claude provider --help | grep -F desktop
@@ -240,9 +240,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$USE_CROSS" == true ]]; then
-            cross build --locked --release --target "$TARGET" --bin cc-switch
+            cross build --locked --release --target "$TARGET" --bin cc-switch --bin cc-switch-migrate
           else
-            cargo build --locked --release --target "$TARGET" --bin cc-switch
+            cargo build --locked --release --target "$TARGET" --bin cc-switch --bin cc-switch-migrate
           fi
       - name: Package candidate binary
         shell: bash
@@ -264,12 +264,15 @@ jobs:
           from pathlib import Path
           binary, out = Path(sys.argv[1]), Path(sys.argv[2])
           platform = sys.argv[3]
+          tool = binary.with_name('cc-switch-migrate' + binary.suffix)
           if platform == 'windows-x64':
               with zipfile.ZipFile(out / f'cc-switch-cli-{platform}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
                   archive.write(binary, binary.name)
+                  archive.write(tool, tool.name)
           else:
               with tarfile.open(out / f'cc-switch-cli-{platform}.tar.gz', 'w:gz') as archive:
                   archive.add(binary, arcname=binary.name)
+                  archive.add(tool, arcname=tool.name)
           PY
       - uses: actions/upload-artifact@v4
         with:
@@ -331,7 +334,7 @@ jobs:
           export XDG_CONFIG_HOME="$sandbox_home/.config" XDG_RUNTIME_DIR="$sandbox_home/.runtime" XDG_STATE_HOME="$sandbox_home/.state"
           export RUST_TEST_THREADS=1
           cargo test --locked --lib
-          cargo test --locked --bin cc-switch
+          cargo test --locked --bin cc-switch --bin cc-switch-migrate
           cargo test --locked --test install_script
 
   publish:
@@ -434,6 +437,7 @@ jobs:
           set -euo pipefail
           export CC_SWITCH_INSTALL_DIR="$RUNNER_TEMP/jace-install"
           curl -fsSL "https://github.com/HouJia/cc-switch-cli/releases/download/$CC_SWITCH_VERSION/install.sh" | bash
+          "$CC_SWITCH_INSTALL_DIR/cc-switch-migrate" --help | grep -F to-app
           "$CC_SWITCH_INSTALL_DIR/cc-switch" --version | grep -F 'Jace fork'
           "$CC_SWITCH_INSTALL_DIR/cc-switch" update --check --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isAlreadyLatest"] and d["targetTag"] == __import__("os").environ["CC_SWITCH_VERSION"]'
           "$CC_SWITCH_INSTALL_DIR/cc-switch" update
@@ -449,6 +453,8 @@ jobs:
           Invoke-RestMethod -Uri $url | Invoke-Expression
           $binary = Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch.exe'
           if ((& $binary --version) -notmatch 'Jace fork') { throw 'Unexpected version' }
+          & (Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch-migrate.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Migration tool unavailable' }
           $check = (& $binary update --check --json | ConvertFrom-Json)
           if (-not $check.isAlreadyLatest -or $check.targetTag -ne $env:CC_SWITCH_VERSION) { throw 'Wrong release tag' }
           & $binary update

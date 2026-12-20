@@ -55,33 +55,31 @@ function Install-CcSwitch {
     $url = "$baseUrl/$assetName"
 
     # --- overwrite rules (mirror install.sh) ---
-    if (Test-Path -LiteralPath $target) {
-        $existing = ''
-        try { $existing = (& $target --version 2>$null | Select-Object -First 1) } catch { }
-        $label = if ($existing) { "$target ($existing)" } else { $target }
+    foreach ($target in @((Join-Path $installDir 'cc-switch-migrate.exe'), (Join-Path $installDir $binName))) {
+        if (Test-Path -LiteralPath $target) {
+            $existing = ''
+            try { $existing = (& $target --version 2>$null | Select-Object -First 1) } catch { }
+            $label = if ($existing) { "$target ($existing)" } else { $target }
 
-        if ($env:CC_SWITCH_FORCE -eq '1') {
-            Write-Warn "Existing installation detected at $label; continuing because CC_SWITCH_FORCE=1"
-        } else {
-            $interactive = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and
-                -not ([Environment]::GetCommandLineArgs() | Where-Object { $_ -like '-NonI*' })
-            if (-not $interactive) {
-                throw "Existing installation detected at $label. Nothing was overwritten. Re-run interactively to confirm the update, or set CC_SWITCH_FORCE=1 to allow overwrite."
-            }
-            $reply = Read-Host "  Existing installation detected at $label.`n`n  [U]pdate or [C]ancel? [U/c]"
-            switch -Regex ($reply) {
-                '^(u|update)?$' { break }
-                '^(c|cancel)$' { Write-Info 'Installation canceled.'; return }
-                default {
-                    throw "Unrecognized choice: $reply. Nothing was overwritten. Re-run and choose Update, or set CC_SWITCH_FORCE=1 to allow overwrite."
+            if ($env:CC_SWITCH_FORCE -eq '1') {
+                Write-Warn "Existing installation detected at $label; continuing because CC_SWITCH_FORCE=1"
+            } else {
+                $interactive = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and
+                    -not ([Environment]::GetCommandLineArgs() | Where-Object { $_ -like '-NonI*' })
+                if (-not $interactive) {
+                    throw "Existing installation detected at $label. Nothing was overwritten. Re-run interactively to confirm the update, or set CC_SWITCH_FORCE=1 to allow overwrite."
+                }
+                $reply = Read-Host "  Existing installation detected at $label.`n`n  [U]pdate or [C]ancel? [U/c]"
+                switch -Regex ($reply) {
+                    '^(u|update)?$' { break }
+                    '^(c|cancel)$' { Write-Info 'Installation canceled.'; return }
+                    default {
+                        throw "Unrecognized choice: $reply. Nothing was overwritten. Re-run and choose Update, or set CC_SWITCH_FORCE=1 to allow overwrite."
+                    }
                 }
             }
         }
     }
-
-    # Windows PowerShell 5.1 may not enable TLS 1.2 by default.
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-
     $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ("cc-switch-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmpDir | Out-Null
     try {
@@ -114,45 +112,51 @@ function Install-CcSwitch {
         if ($LASTEXITCODE -ne 0 -or $downloadedVersion -notmatch '\(Jace fork\)') {
             throw 'Downloaded binary is missing Jace version marker. No binary was installed or replaced.'
         }
-        # --- install ---
-        [void][IO.Directory]::CreateDirectory($installDir)
-        # Stage next to the target, move the old exe aside, then move the new one
-        # in. Windows allows renaming a running exe, so a running cc-switch keeps
-        # working from its backup, which a later run removes.
-        Get-ChildItem -LiteralPath $installDir -Filter "$binName.*.old" -ErrorAction SilentlyContinue |
-            Remove-Item -Force -ErrorAction SilentlyContinue
-        $staged = "$target.new"
-        $backup = "$target.$([Guid]::NewGuid().ToString('N')).old"
-        $hadTarget = Test-Path -LiteralPath $target
-        try {
-            Copy-Item -LiteralPath $extracted -Destination $staged -Force
-            if ($hadTarget) { [IO.File]::Move($target, $backup) }
-        } catch {
-            Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
-            throw "Could not replace $target ($($_.Exception.GetBaseException().Message)). Close every program using it and try again. Nothing was overwritten."
-        }
-        try {
-            [IO.File]::Move($staged, $target)
-        } catch {
-            $installError = $_.Exception.GetBaseException().Message
+        $tool = Join-Path $tmpDir 'cc-switch-migrate.exe'
+        if ((& $tool --version) -notmatch 'cc-switch-migrate') { throw 'Missing migration tool' }
+        foreach ($binName in @('cc-switch-migrate.exe', 'cc-switch.exe')) {
+            $extracted = Join-Path $tmpDir $binName
+            $target = Join-Path $installDir $binName
+            # --- install ---
+            [void][IO.Directory]::CreateDirectory($installDir)
+            # Stage next to the target, move the old exe aside, then move the new one
+            # in. Windows allows renaming a running exe, so a running cc-switch keeps
+            # working from its backup, which a later run removes.
+            Get-ChildItem -LiteralPath $installDir -Filter "$binName.*.old" -ErrorAction SilentlyContinue |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+            $staged = "$target.new"
+            $backup = "$target.$([Guid]::NewGuid().ToString('N')).old"
+            $hadTarget = Test-Path -LiteralPath $target
+            try {
+                Copy-Item -LiteralPath $extracted -Destination $staged -Force
+                if ($hadTarget) { [IO.File]::Move($target, $backup) }
+            } catch {
+                Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+                throw "Could not replace $target ($($_.Exception.GetBaseException().Message)). Close every program using it and try again. Nothing was overwritten."
+            }
+            try {
+                [IO.File]::Move($staged, $target)
+            } catch {
+                $installError = $_.Exception.GetBaseException().Message
+                if ($hadTarget) {
+                    try {
+                        [IO.File]::Move($backup, $target)
+                    } catch {
+                        throw "Could not install $target ($installError), and restoring the previous version failed ($($_.Exception.GetBaseException().Message)). The previous version is at $backup; rename it to $binName."
+                    }
+                }
+                Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+                throw "Could not install $target ($installError). Nothing was overwritten."
+            }
             if ($hadTarget) {
                 try {
-                    [IO.File]::Move($backup, $target)
+                    Remove-Item -LiteralPath $backup -Force
                 } catch {
-                    throw "Could not install $target ($installError), and restoring the previous version failed ($($_.Exception.GetBaseException().Message)). The previous version is at $backup; rename it to $binName."
+                    Write-Warn "The previous cc-switch is still running; $backup will be removed by the next install."
                 }
             }
-            Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
-            throw "Could not install $target ($installError). Nothing was overwritten."
+            Write-Info "Installed Jace $version to $target"
         }
-        if ($hadTarget) {
-            try {
-                Remove-Item -LiteralPath $backup -Force
-            } catch {
-                Write-Warn "The previous cc-switch is still running; $backup will be removed by the next install."
-            }
-        }
-        Write-Info "Installed Jace $version to $target"
     } finally {
         Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
     }
