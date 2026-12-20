@@ -35,6 +35,23 @@ flowchart LR
     end
 ```
 
+### First run: keep the CLI and desktop App separate
+
+Jace defaults to **`~/.cc-switch-cli/cc-switch.db`**. The CC Switch desktop App keeps `~/.cc-switch/cc-switch.db`. Their settings and provider metadata have diverged. Separate stores protect each edition’s fields. Both can still write the same client files, so use one switcher at a time.
+
+**Already using a separate CLI database? Keep it and skip import.** For a new install or an upgrade from a shared store, back up first, disable App proxy takeover and quit both programs. To reuse your App data, run these commands **before opening the TUI or any command that initializes the database**:
+
+```sh
+cc-switch config path
+cc-switch config import-app
+cc-switch -a claude provider current
+```
+
+1. Check the destination. A nonblank `CC_SWITCH_CONFIG_DIR` takes precedence. Unset or change it if it points at the App. Device state and first-write backups stay local under `~/.cc-switch-cli`.
+2. Import is optional. For a custom source use `cc-switch config import-app --from "/path/to/cc-switch.db"` instead. Use only trusted local files. SQLite opens the source read-only and snapshots the entire database, including credentials and history. Validation and schema migrations run on the copy. External `settings.json`, skill files, login stashes and backup folders stay behind. There is no ongoing sync.
+3. An existing destination database, settings or legacy config stops the import. Keep that directory and retry with a fresh private directory. For incompatible schemas or pending proxy recovery, check versions and restore App proxy settings first. Never copy just the main file from a live WAL database.
+4. Verify provider selections, models, paths and Desktop links before switching. Device settings may differ from database flags. To revert, quit the CLI, reopen the App and check the clients.
+
 ### Which edition should I use?
 
 | Capability | Upstream CC-Switch CLI | Jace edition |
@@ -507,8 +524,8 @@ Automated install/activation currently targets `bash` and `zsh` only. Other shel
 
 ### Core Design
 
-- **SQLite-backed state**: Core data lives in `~/.cc-switch/cc-switch.db` by default (or under `$CC_SWITCH_CONFIG_DIR/` when set); legacy `config.json` is kept only for older import and migration paths
-- **Skills SSOT**: Skill source files live in `~/.cc-switch/skills/` by default (or under `$CC_SWITCH_CONFIG_DIR/skills/` when set), while install state and app enablement stay in the database
+- **SQLite-backed state**: Core data lives in `~/.cc-switch-cli/cc-switch.db` by default (or under `$CC_SWITCH_CONFIG_DIR/` when set); legacy `config.json` is kept only for older import and migration paths
+- **Skills SSOT**: Skill source files live in `~/.cc-switch-cli/skills/` by default (or under `$CC_SWITCH_CONFIG_DIR/skills/` when set), while install state and app enablement stay in the database
 - **Safe Live Sync (Default)**: Skip writing live files for apps that haven't been initialized yet (prevents creating `~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`, `~/.hermes`, or `~/.openclaw` unexpectedly)
 - **Atomic Writes**: Temp file + rename pattern prevents corruption
 - **Service Layer Reuse**: 100% reused from original GUI version
@@ -516,14 +533,14 @@ Automated install/activation currently targets `bash` and `zsh` only. Other shel
 
 ### Configuration Files
 
-**CC-Switch Storage** (default: `~/.cc-switch`, override: `CC_SWITCH_CONFIG_DIR`):
-- `~/.cc-switch/cc-switch.db` - Main database for providers, MCP, prompts, and app state
-- `~/.cc-switch/settings.json` - Settings
-- `~/.cc-switch/skills/` - Installed skill sources (SSOT)
-- `~/.cc-switch/backups/` - Auto-rotation (keep 10)
-- `~/.cc-switch/config.json` - Legacy JSON kept for compatibility and import flows
+**CC-Switch Storage** (default: `~/.cc-switch-cli`, override: `CC_SWITCH_CONFIG_DIR`):
+- `~/.cc-switch-cli/cc-switch.db` - Main database for providers, MCP, prompts, and app state
+- `~/.cc-switch-cli/settings.json` - Settings
+- `~/.cc-switch-cli/skills/` - Installed skill sources (SSOT)
+- `~/.cc-switch-cli/backups/` - Auto-rotation (keep 10)
+- `~/.cc-switch-cli/config.json` - Legacy JSON kept for compatibility and import flows
 
-When `CC_SWITCH_CONFIG_DIR` is set, CC-Switch uses that directory as its config root; existing data under `~/.cc-switch` is not migrated automatically.
+When `CC_SWITCH_CONFIG_DIR` is set, CC-Switch uses that directory as its config root; existing data under `~/.cc-switch-cli` is not migrated automatically.
 
 **Live Configs:**
 - Claude: `~/.claude/settings.json` (provider/common config), `~/.claude.json` (MCP), `~/.claude/CLAUDE.md` (prompts)

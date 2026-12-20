@@ -35,6 +35,23 @@ flowchart LR
     end
 ```
 
+### 初回起動時のデータ移行
+
+Jace は **`~/.cc-switch-cli/cc-switch.db`** を使用し、デスクトップ App は `~/.cc-switch/cc-switch.db` を使い続けます。設定やプロバイダーの拡張項目が異なるため、別々の管理を推奨します。クライアントの設定ファイルは共通なので、同時に切り替えないでください。
+
+**既に独立した CLI データベースがある場合は移行不要です。** 初回インストールまたは共用版からの更新時に App の設定を引き継ぐ場合は、バックアップを取り、プロキシを解除して両方を終了してください。TUI の初回起動やデータベースを作成する操作の前に実行します。
+
+```sh
+cc-switch config path
+cc-switch config import-app
+cc-switch -a claude provider current
+```
+
+- 空でない `CC_SWITCH_CONFIG_DIR` が優先されます。App と同じ場所なら変更してください。端末固有の状態と初回書き込みのバックアップは `~/.cc-switch-cli` に残ります。
+- 移行は任意です。別の場所からは `cc-switch config import-app --from "/path/to/cc-switch.db"` を使います。信頼できるローカル DB のみ指定してください。読み取り専用で開き、認証情報と履歴を含む DB 全体を SQLite のバックアップ機能で複製し、コピーを検証・移行します。外部の `settings.json`、スキルファイル、ログイン退避データ、バックアップは移行されません。継続的な同期はありません。
+- 既存の DB や設定は上書きしません。新しい専用ディレクトリで再試行してください。互換性やプロキシ復旧のエラー時はバージョンと App の状態を確認します。利用中の DB 本体だけをコピーしないでください。
+- 切り替え前にプロバイダー、モデル、パス、Desktop の関連付けを確認します。元に戻すには CLI を終了し、App を開いてクライアント設定を確認してください。
+
 ### どちらのエディションを選ぶべきか
 
 | 機能 | 上流 CC-Switch CLI | Jace エディション |
@@ -503,8 +520,8 @@ cc-switch update --version jace-<完全なコミットSHA>
 
 ### 基本設計
 
-- **SQLite による状態管理**：主要データはデフォルトで `~/.cc-switch/cc-switch.db` に保存されます（`CC_SWITCH_CONFIG_DIR` を設定した場合は `$CC_SWITCH_CONFIG_DIR/` 配下）。従来の `config.json` は、旧形式のインポートと移行のためにのみ保持されます
-- **スキルの SSOT**：スキルのソースファイルはデフォルトで `~/.cc-switch/skills/` に保存されます（`CC_SWITCH_CONFIG_DIR` を設定した場合は `$CC_SWITCH_CONFIG_DIR/skills/`）。インストール状態とアプリごとの有効化状態はデータベースで管理します
+- **SQLite による状態管理**：主要データはデフォルトで `~/.cc-switch-cli/cc-switch.db` に保存されます（`CC_SWITCH_CONFIG_DIR` を設定した場合は `$CC_SWITCH_CONFIG_DIR/` 配下）。従来の `config.json` は、旧形式のインポートと移行のためにのみ保持されます
+- **スキルの SSOT**：スキルのソースファイルはデフォルトで `~/.cc-switch-cli/skills/` に保存されます（`CC_SWITCH_CONFIG_DIR` を設定した場合は `$CC_SWITCH_CONFIG_DIR/skills/`）。インストール状態とアプリごとの有効化状態はデータベースで管理します
 - **安全な実設定ファイルへの同期（デフォルト）**：まだ初期化されていないアプリの実設定ファイルへの書き込みをスキップします（`~/.claude`、`~/.codex`、`~/.gemini`、`~/.config/opencode`、`~/.hermes`、`~/.openclaw` が意図せず作成されるのを防ぎます）
 - **アトミックな書き込み**：一時ファイルを作成してから名前を変更する方式で、ファイルの破損を防ぎます
 - **サービス層の再利用**：元の GUI 版のサービス層を 100% 再利用しています
@@ -512,15 +529,15 @@ cc-switch update --version jace-<完全なコミットSHA>
 
 ### 設定ファイル
 
-**CC-Switch の保存先**（デフォルト：`~/.cc-switch`、変更用環境変数：`CC_SWITCH_CONFIG_DIR`）：
+**CC-Switch の保存先**（デフォルト：`~/.cc-switch-cli`、変更用環境変数：`CC_SWITCH_CONFIG_DIR`）：
 
-- `~/.cc-switch/cc-switch.db` — プロバイダー、MCP、プロンプト、アプリの状態を保存するメインデータベース
-- `~/.cc-switch/settings.json` — 設定
-- `~/.cc-switch/skills/` — インストール済みスキルのソース（SSOT）
-- `~/.cc-switch/backups/` — 自動ローテーションされるバックアップ（10 件保持）
-- `~/.cc-switch/config.json` — 互換性とインポート処理のために保持される従来の JSON
+- `~/.cc-switch-cli/cc-switch.db` — プロバイダー、MCP、プロンプト、アプリの状態を保存するメインデータベース
+- `~/.cc-switch-cli/settings.json` — 設定
+- `~/.cc-switch-cli/skills/` — インストール済みスキルのソース（SSOT）
+- `~/.cc-switch-cli/backups/` — 自動ローテーションされるバックアップ（10 件保持）
+- `~/.cc-switch-cli/config.json` — 互換性とインポート処理のために保持される従来の JSON
 
-`CC_SWITCH_CONFIG_DIR` を設定すると、そのディレクトリを設定のルートとして使用します。`~/.cc-switch` にある既存データは自動的には移行されません。
+`CC_SWITCH_CONFIG_DIR` を設定すると、そのディレクトリを設定のルートとして使用します。`~/.cc-switch-cli` にある既存データは自動的には移行されません。
 
 **各アプリの実設定ファイル：**
 

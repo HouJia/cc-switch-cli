@@ -366,6 +366,7 @@ main() {
   install_binary
 
   info "Installed ${BIN_NAME} from ${VERSION} to ${TARGET}"
+  info "Jace defaults to ~/.cc-switch-cli. To copy App data, run cc-switch config import-app before first launch."
   info "Run cc-switch update to upgrade Jace."
   check_path_shadow
   check_path

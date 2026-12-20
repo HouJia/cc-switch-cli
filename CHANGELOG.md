@@ -7,6 +7,11 @@ All notable changes to CC Switch CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Jace — 2026-12-20
+
+- Default to a separate `~/.cc-switch-cli` store. Existing nonblank directory overrides still take precedence.
+- Before first launch, optionally run `cc-switch config import-app` to copy a trusted App database. The command validates a staged SQLite backup and refuses to overwrite existing CLI data.
+
 ## [5.13.0] - 2026-12-10
 
 ### Added

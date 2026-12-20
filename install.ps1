@@ -205,6 +205,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     if ($LASTEXITCODE -ne 0) {
         throw "$target --version failed with exit code $LASTEXITCODE."
     }
+    Write-Host '  Jace defaults to ~/.cc-switch-cli. To copy App data, run cc-switch config import-app before first launch.'
     Write-Host '  Optional: run cc-switch completions powershell to generate PowerShell completions.'
     Write-Host '  Open a new terminal if cc-switch is not found in other windows.'
 }

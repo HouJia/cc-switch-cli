@@ -33,6 +33,23 @@ flowchart LR
     end
 ```
 
+### 首次使用：独立维护 CLI 和 App
+
+Jace 默认使用 **`~/.cc-switch-cli/cc-switch.db`**。CC Switch 桌面 App 继续使用 `~/.cc-switch/cc-switch.db`。两端的设置和供应商字段已经分化，共用一份数据库可能让一端覆盖另一端的扩展字段。建议分开维护。两端仍能改写相同的客户端配置，请选一个日常切换入口，避免同时写入。
+
+**已有独立 CLI 库的用户直接升级，无需导入。** 从旧版共库升级或首次安装时，先备份并关闭 App 的代理接管，完全退出 App 和旧 CLI。希望沿用原库时，在首次打开交互界面或执行会建库的命令前运行：
+
+```sh
+cc-switch config path
+cc-switch config import-app
+cc-switch -a claude provider current
+```
+
+- 第一步只查看目标路径。非空的 `CC_SWITCH_CONFIG_DIR` 优先，指向 App 目录时请先取消或更改。设备本地状态与首次写入备份保留在 `~/.cc-switch-cli`。
+- 第二步可跳过。自定义来源请改用 `cc-switch config import-app --from "/path/to/cc-switch.db"`。只导入可信的本机数据库。CLI 以只读方式打开来源，通过 SQLite 备份接口复制包含凭据、历史记录在内的整库，在副本上检查和迁移结构。不会导入外部的 `settings.json`、技能文件、登录暂存或备份目录，不会建立持续同步。
+- 如果已有目标数据库、设置或遗留配置，导入会停止。请保留现有目录，指定全新的私有目录重试。遇到不兼容的数据库版本或代理残留，先检查版本和 App 的代理恢复状态。不要只复制可能仍有未合并日志的数据库主文件。
+- 最后核对实际启用的供应商、模型、目录和桌面绑定，再开始切换。设备设置里的选择可能与库内标记不同。若要回退，退出 CLI 后重新打开原 App 并核对客户端配置。
+
 ### 我应该选择哪个版本？
 
 | 能力 | 上游 CC-Switch CLI | Jace 修订版 |
@@ -506,8 +523,8 @@ cc-switch update --version jace-<完整提交SHA>
 
 ### 核心设计
 
-- **SQLite 持久化**：核心数据默认存放在 `~/.cc-switch/cc-switch.db`（若设置 `CC_SWITCH_CONFIG_DIR` 则改为该目录下）；旧版 `config.json` 仅保留给兼容与迁移路径使用
-- **Skills SSOT**：技能源文件默认保存在 `~/.cc-switch/skills/`（若设置 `CC_SWITCH_CONFIG_DIR` 则改为 `$CC_SWITCH_CONFIG_DIR/skills/`），安装状态和启用状态由数据库统一记录
+- **SQLite 持久化**：核心数据默认存放在 `~/.cc-switch-cli/cc-switch.db`（若设置 `CC_SWITCH_CONFIG_DIR` 则改为该目录下）；旧版 `config.json` 仅保留给兼容与迁移路径使用
+- **Skills SSOT**：技能源文件默认保存在 `~/.cc-switch-cli/skills/`（若设置 `CC_SWITCH_CONFIG_DIR` 则改为 `$CC_SWITCH_CONFIG_DIR/skills/`），安装状态和启用状态由数据库统一记录
 - **安全 Live 同步（默认）**：若目标应用尚未初始化，将跳过写入 live 文件（避免意外创建 `~/.claude`、`~/.codex`、`~/.gemini`、`~/.config/opencode`、`~/.hermes` 或 `~/.openclaw`）
 - **原子写入**：临时文件 + 重命名模式防止损坏
 - **服务层复用**：100% 复用原 GUI 版本
@@ -515,14 +532,14 @@ cc-switch update --version jace-<完整提交SHA>
 
 ### 配置文件
 
-**CC-Switch 存储**（默认：`~/.cc-switch`，可用 `CC_SWITCH_CONFIG_DIR` 覆盖）：
-- `~/.cc-switch/cc-switch.db` - 供应商、MCP、提示词和应用状态的主数据库
-- `~/.cc-switch/settings.json` - 设置
-- `~/.cc-switch/skills/` - 已安装技能源码（SSOT）
-- `~/.cc-switch/backups/` - 自动轮换（保留 10 个）
-- `~/.cc-switch/config.json` - 为兼容与导入流程保留的旧版 JSON
+**CC-Switch 存储**（默认：`~/.cc-switch-cli`，可用 `CC_SWITCH_CONFIG_DIR` 覆盖）：
+- `~/.cc-switch-cli/cc-switch.db` - 供应商、MCP、提示词和应用状态的主数据库
+- `~/.cc-switch-cli/settings.json` - 设置
+- `~/.cc-switch-cli/skills/` - 已安装技能源码（SSOT）
+- `~/.cc-switch-cli/backups/` - 自动轮换（保留 10 个）
+- `~/.cc-switch-cli/config.json` - 为兼容与导入流程保留的旧版 JSON
 
-设置 `CC_SWITCH_CONFIG_DIR` 后，CC-Switch 会改用该目录作为配置根目录；这不会自动迁移 `~/.cc-switch` 中的现有数据。
+设置 `CC_SWITCH_CONFIG_DIR` 后，CC-Switch 会改用该目录作为配置根目录；这不会自动迁移 `~/.cc-switch-cli` 中的现有数据。
 
 **实时配置：**
 - Claude: `~/.claude/settings.json`（供应商 / 通用配置）, `~/.claude.json`（MCP）, `~/.claude/CLAUDE.md`（提示词）
