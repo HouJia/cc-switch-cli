@@ -199,6 +199,10 @@ impl Selection {
                     (0..len).collect()
                 };
             }
+            Char('i' | 'I') => {
+                self.numbers.clear();
+                self.marked = (0..len).filter(|i| !self.marked.contains(i)).collect();
+            }
             Char('m' | 'M') => {
                 self.numbers.clear();
                 self.marked = (0..len).filter(|&i| !labels[i].1).collect();
@@ -230,6 +234,11 @@ impl Selection {
     }
 }
 
+fn row_number(index: usize, total: usize) -> String {
+    let width = total.to_string().len().max(2);
+    format!("{:0width$}", index + 1)
+}
+
 pub fn choose(direction: Direction, labels: &[(String, bool)]) -> Result<Outcome> {
     if labels.is_empty() {
         println!("没有可迁移的条目 / No records.");
@@ -247,7 +256,8 @@ pub fn choose(direction: Direction, labels: &[(String, bool)]) -> Result<Outcome
             .into_iter()
             .map(|i| {
                 let mark = if sel.marked.contains(&i) { "✓" } else { " " };
-                format!("[{mark}] {}. {}", i + 1, labels[i].0)
+                let number = row_number(i, labels.len());
+                format!("[{mark}] {number}. {}", labels[i].0)
             })
             .collect();
         let replace = sel.marked.iter().filter(|&&i| labels[i].1).count();
@@ -263,7 +273,7 @@ pub fn choose(direction: Direction, labels: &[(String, bool)]) -> Result<Outcome
         let help = if sel.review {
             "可能含凭据 / May contain credentials\ny 备份并写入 / Backup & write   Enter 取消   Esc 返回".to_owned()
         } else {
-            format!("↑↓ 移动  Space 勾选  A 全选/清空  M 仅缺项\nEnter 复核 / Review  Esc 返回 / Back  {}{}",if sel.invalid{"检查选择 / Check selection "}else{""},sel.numbers)
+            format!("↑↓ 移动  Space 勾选  A 全选/清空  M 仅缺项  I 反选\nEnter 复核 / Review  Esc 返回 / Back  {}{}",if sel.invalid{"检查选择 / Check selection "}else{""},sel.numbers)
         };
         let key = ui.key(&title, &rows, sel.pos, &help)?;
         if let Some(done) = sel.handle(key, labels) {
@@ -306,6 +316,34 @@ mod tests {
             Some(Outcome::Write(BTreeSet::from([0, 1])))
         );
     }
+    #[test]
+    fn numbers_keep_original_list_width() {
+        assert_eq!(row_number(0, 1), "01");
+        assert_eq!(row_number(8, 30), "09");
+        assert_eq!(row_number(9, 30), "10");
+        assert_eq!(row_number(0, 100), "001");
+        assert_eq!(row_number(99, 100), "100");
+    }
+
+    #[test]
+    fn invert_toggles_all_rows_only_in_selection() {
+        let labels = [("new".into(), false), ("old".into(), true)];
+        let mut s = Selection::default();
+        assert!(s.handle(Char('m'), &labels).is_none());
+        assert!(s.handle(Char('i'), &labels).is_none());
+        assert_eq!(s.marked, BTreeSet::from([1]));
+        assert!(s.handle(Char('I'), &labels).is_none());
+        assert_eq!(s.marked, BTreeSet::from([0]));
+        assert!(s.handle(Enter, &labels).is_none());
+        assert!(s.handle(Char('i'), &labels).is_none());
+        assert_eq!(s.marked, BTreeSet::from([0]));
+        assert_eq!(play(&[Char('a'), Char('i'), Enter, Char('y')]), None);
+        assert_eq!(
+            play(&[Char('i'), Enter, Char('y')]),
+            Some(Outcome::Write(BTreeSet::from([0, 1])))
+        );
+    }
+
     #[test]
     fn no_implicit_write() {
         assert_eq!(play(&[Enter, Char('y'), Esc]), Some(Outcome::Back));
