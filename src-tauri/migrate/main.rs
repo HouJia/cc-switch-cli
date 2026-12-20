@@ -1,4 +1,5 @@
 //! Standalone SQLite transfer tool. No CLI startup, live clients or app services.
+mod picker;
 use anyhow::{ensure, Context, Result};
 use clap::{Parser, ValueEnum};
 use rusqlite::{backup::Backup, params, Connection, OpenFlags, TransactionBehavior};
@@ -11,11 +12,11 @@ enum Direction {
 }
 
 /// Preview or copy selected records between two existing CC Switch databases.
-#[derive(Parser)]
+#[derive(Parser, Clone)]
 #[command(name = "cc-switch-migrate", version)]
 struct Options {
     #[arg(value_enum)]
-    /// Omit in a terminal to choose by name and number.
+    /// Omit in a terminal to choose with arrows and Space.
     direction: Option<Direction>,
     #[arg(long)]
     app_db: Option<PathBuf>,
@@ -173,77 +174,6 @@ impl Table {
     }
 }
 
-fn ask(input: &mut impl std::io::BufRead, prompt: &str) -> Result<String> {
-    use std::io::Write;
-    print!("{prompt}");
-    std::io::stdout().flush()?;
-    let mut line = String::new();
-    input.read_line(&mut line)?;
-    Ok(line.trim().to_string())
-}
-
-fn choose(input: &mut impl std::io::BufRead, labels: &[(String, bool)]) -> Result<BTreeSet<usize>> {
-    let empty = BTreeSet::new();
-    if labels.is_empty() {
-        println!("没有可迁移的条目 / No records.");
-        return Ok(empty);
-    }
-    for (i, (label, _)) in labels.iter().enumerate() {
-        println!("{:>3}. {label}", i + 1);
-    }
-    let selected: BTreeSet<usize> = loop {
-        let line = ask(
-            input,
-            "输入编号 / Select (1,3) · m 全部缺项 / missing · Enter 取消 / cancel > ",
-        )?;
-        if line.is_empty() {
-            return Ok(empty);
-        }
-        if line == "m" {
-            break labels
-                .iter()
-                .enumerate()
-                .filter_map(|(i, (_, exists))| (!exists).then_some(i))
-                .collect();
-        }
-        let parsed: Option<BTreeSet<usize>> = line
-            .replace('，', ",")
-            .split(',')
-            .map(|s| {
-                s.trim()
-                    .parse::<usize>()
-                    .ok()?
-                    .checked_sub(1)
-                    .filter(|n| *n < labels.len())
-            })
-            .collect();
-        if let Some(set) = parsed {
-            break set;
-        }
-        println!("编号无效，请重新选择 / Invalid selection.");
-    };
-    if selected.is_empty() {
-        return Ok(empty);
-    }
-    println!("即将写入 / Review changes");
-    let mut overwrite = false;
-    for &i in &selected {
-        println!("  {}", labels[i].0);
-        overwrite |= labels[i].1;
-    }
-    println!("可能包含凭据，写前自动备份 / May include credentials. Backup before writing.");
-    let prompt = if overwrite {
-        "确认覆盖 / Overwrite selected records? [y/N] "
-    } else {
-        "确认新增 / Add selected records? [y/N] "
-    };
-    if ask(input, prompt)?.eq_ignore_ascii_case("y") {
-        Ok(selected)
-    } else {
-        Ok(empty)
-    }
-}
-
 fn versions(db: &Connection) -> Result<(i64, i64)> {
     Ok((
         db.query_row("PRAGMA main.data_version", [], |r| r.get(0))?,
@@ -258,27 +188,35 @@ fn run(opts: Options) -> Result<()> {
             || (std::io::stdin().is_terminal() && std::io::stdout().is_terminal()),
         "Specify from-app or to-app for scripts. Use --help for examples."
     );
-    transfer(opts, &mut std::io::stdin().lock())
+    if let Some(direction) = opts.direction {
+        return transfer(opts, direction, &mut |_, _| unreachable!());
+    }
+    ensure!(
+        !opts.apply && !opts.overwrite && !opts.missing && opts.item.is_empty(),
+        "Specify from-app or to-app when using flags that select or write records."
+    );
+    let mut last = Direction::FromApp;
+    while let Some(direction) = picker::direction(last)? {
+        let mut back = false;
+        transfer(opts.clone(), direction, &mut |route, labels| {
+            let result = picker::choose(route, labels)?;
+            back = result == picker::Outcome::Back;
+            Ok(result)
+        })?;
+        if !back {
+            break;
+        }
+        last = direction;
+    }
+    Ok(())
 }
 
-fn transfer(opts: Options, input: &mut impl std::io::BufRead) -> Result<()> {
+fn transfer(
+    opts: Options,
+    direction: Direction,
+    choose: &mut impl FnMut(Direction, &[(String, bool)]) -> Result<picker::Outcome>,
+) -> Result<()> {
     let interactive = opts.direction.is_none();
-    let direction = if let Some(direction) = opts.direction {
-        direction
-    } else {
-        ensure!(
-            !opts.apply && !opts.overwrite && !opts.missing && opts.item.is_empty(),
-            "Specify from-app or to-app when using flags that select or write records."
-        );
-        println!("配置迁移 / Transfer\n  1. App → CLI\n  2. CLI → App");
-        match ask(input, "选择方向 / Direction (Enter 取消 / cancel) > ")?.as_str() {
-            "1" => Direction::FromApp,
-            "2" => Direction::ToApp,
-            "" => return Ok(()),
-            _ => anyhow::bail!("方向无效，未写入 / Invalid direction, no writes."),
-        }
-    };
-
     let home = dirs::home_dir().context("Home directory unavailable")?;
     let app = regular(
         opts.app_db
@@ -420,11 +358,10 @@ fn transfer(opts: Options, input: &mut impl std::io::BufRead) -> Result<()> {
                 label.push_str(&format!("  ({id:?})"));
             }
         }
-        let chosen = choose(input, &labels)?;
-        if chosen.is_empty() {
+        let picker::Outcome::Write(chosen) = choose(direction, &labels)? else {
             println!("未写入 / No writes.");
             return Ok(());
-        }
+        };
         plan = plan
             .into_iter()
             .enumerate()
@@ -482,23 +419,6 @@ mod tests {
     }
 
     #[test]
-    fn interactive_selection_is_explicit() -> Result<()> {
-        let labels = vec![("new".into(), false), ("existing".into(), true)];
-        for text in ["", "2\n", "2\nn\n", "0,3\ny\n\n"] {
-            assert!(choose(&mut text.as_bytes(), &labels)?.is_empty());
-        }
-        assert_eq!(
-            choose(&mut "m\ny\n".as_bytes(), &labels)?,
-            BTreeSet::from([0])
-        );
-        assert_eq!(
-            choose(&mut "2，1,2\ny\n".as_bytes(), &labels)?,
-            BTreeSet::from([0, 1])
-        );
-        Ok(())
-    }
-
-    #[test]
     fn interactive_round_trip() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let app = dir.path().join("app.db");
@@ -506,20 +426,27 @@ mod tests {
         let a = fixture(&app)?;
         let c = fixture(&cli)?;
         a.execute_batch("INSERT INTO prompts(id,app_type,name) VALUES('p','claude','sample')")?;
-        let sync = |text: &str| {
+        let sync = |direction, outcome: picker::Outcome| {
             let mut opts = Options::parse_from(["cc-switch-migrate"]);
             opts.app_db = Some(app.clone());
             opts.cli_db = Some(cli.clone());
-            transfer(opts, &mut text.as_bytes())
+            let mut outcome = Some(outcome);
+            transfer(opts, direction, &mut |_, _| Ok(outcome.take().unwrap()))
         };
-        sync("1\n1\n\n")?;
+        sync(Direction::FromApp, picker::Outcome::Cancel)?;
         assert_eq!(
             c.query_row("SELECT count(*) FROM prompts", [], |r| r.get::<_, i32>(0))?,
             0
         );
-        sync("1\nm\ny\n")?;
+        sync(
+            Direction::FromApp,
+            picker::Outcome::Write(BTreeSet::from([0])),
+        )?;
         c.execute_batch("UPDATE prompts SET name='updated'")?;
-        sync("2\n1\ny\n")?;
+        sync(
+            Direction::ToApp,
+            picker::Outcome::Write(BTreeSet::from([0])),
+        )?;
         assert_eq!(
             a.query_row("SELECT name FROM prompts", [], |r| r.get::<_, String>(0))?,
             "updated"
