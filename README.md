@@ -95,7 +95,7 @@ Providers (including credentials and endpoints) and prompts match by application
 
 ### Try the additional commands
 
-Completely quit Claude App before changing its configuration and reopen it afterwards. In the Claude Code provider list, press **D** to open the independent Claude App manager. You can also use:
+Completely quit Claude App before changing its configuration and reopen it afterwards. Use **[ / ]** to select the separate **claude-app** top tab, then **Enter** to manage profiles. **D** in the Claude Code provider list also opens the manager. You can also use:
 
 ```sh
 cc-switch claude-app

@@ -4,6 +4,13 @@ use super::*;
 pub enum Action {
     None,
     OpenClaudeApp,
+    RefreshClaudeAppTab,
+    SwitchClaudeAppProfile {
+        id: String,
+    },
+    ToggleClaudeAppFollow {
+        enabled: bool,
+    },
     #[allow(dead_code)]
     ReloadData,
     SwitchRoute(Route),
@@ -728,6 +735,9 @@ pub struct ProxyVisualTransition {
 #[derive(Debug, Clone)]
 pub struct App {
     pub app_type: AppType,
+    pub claude_app_tab: bool,
+    pub claude_app_overview: Option<Result<serde_json::Value, String>>,
+    pub claude_app_idx: usize,
     pub route: Route,
     pub route_stack: Vec<Route>,
     pub focus: Focus,

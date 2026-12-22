@@ -96,7 +96,7 @@ cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
 ### 追加コマンド
 
 
-Claude App の設定を変更する前に完全に終了し、変更後に再起動してください。Claude Code のプロバイダー一覧で **D** を押すか、次のコマンドを実行します。
+Claude App の設定を変更する前に完全に終了し、変更後に再起動してください。**[ / ]** で上部の **claude-app** タブを選択し、**Enter** で管理できます。Claude Code のプロバイダー一覧で **D** を押すか、次のコマンドを実行します。
 
 ```sh
 cc-switch claude-app

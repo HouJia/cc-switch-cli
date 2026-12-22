@@ -57,6 +57,9 @@ impl App {
         let app_type = app_override.unwrap_or(AppType::Claude);
         Self {
             app_type,
+            claude_app_tab: false,
+            claude_app_overview: None,
+            claude_app_idx: 0,
             route: Route::Main,
             route_stack: Vec::new(),
             focus: Focus::Nav,
@@ -735,6 +738,85 @@ impl App {
         self.on_key_after_clamp(key, data)
     }
 
+    // The App tab has its own native provider library, not a database AppType.
+    // Preserve the previous CLI route and data while visiting it.
+    fn cycle_top_tab(&mut self, dir: i8) -> Action {
+        let visible = crate::settings::get_visible_apps();
+        let available = cfg!(target_os = "macos") && visible.claude;
+        if self.claude_app_tab {
+            self.claude_app_tab = false;
+            let next = if dir < 0 {
+                AppType::Claude
+            } else {
+                crate::settings::next_visible_app(&visible, &AppType::Claude, 1)
+                    .unwrap_or(AppType::Claude)
+            };
+            return if next == self.app_type {
+                Action::None
+            } else {
+                Action::SetAppType(next)
+            };
+        }
+        let next = cycle_app_type(&self.app_type, dir);
+        if available
+            && ((self.app_type == AppType::Claude && dir > 0)
+                || (dir < 0
+                    && (next == Some(AppType::Claude)
+                        || (self.app_type == AppType::Claude && next.is_none()))))
+        {
+            self.claude_app_tab = true;
+            self.claude_app_idx = 0;
+            self.claude_app_overview = None;
+            return Action::RefreshClaudeAppTab;
+        }
+        next.map(Action::SetAppType).unwrap_or(Action::None)
+    }
+
+    fn on_claude_app_tab_key(&mut self, key: KeyEvent) -> Action {
+        let overview = self
+            .claude_app_overview
+            .as_ref()
+            .and_then(|result| result.as_ref().ok());
+        let profiles = overview.and_then(|value| value["profiles"].as_array());
+        let following = overview.and_then(|value| value["following"].as_bool());
+        match key.code {
+            KeyCode::Char('[') | KeyCode::Char('【') | KeyCode::Char('［') => {
+                self.cycle_top_tab(-1)
+            }
+            KeyCode::Char(']') | KeyCode::Char('】') | KeyCode::Char('］') => {
+                self.cycle_top_tab(1)
+            }
+            KeyCode::Esc => {
+                self.claude_app_tab = false;
+                Action::None
+            }
+            KeyCode::Enter | KeyCode::Char('D') => Action::OpenClaudeApp,
+            KeyCode::Char('r') | KeyCode::Char('R') => Action::RefreshClaudeAppTab,
+            KeyCode::Char('f') | KeyCode::Char('F') => following
+                .map(|value| Action::ToggleClaudeAppFollow { enabled: !value })
+                .unwrap_or(Action::None),
+            KeyCode::Up => {
+                self.claude_app_idx = self.claude_app_idx.saturating_sub(1);
+                Action::None
+            }
+            KeyCode::Down => {
+                self.claude_app_idx = (self.claude_app_idx + 1)
+                    .min(profiles.map_or(0, |rows| rows.len().saturating_sub(1)));
+                Action::None
+            }
+            KeyCode::Char(' ') if following == Some(false) => profiles
+                .and_then(|rows| rows.get(self.claude_app_idx))
+                .and_then(|row| row["id"].as_str())
+                .map(|id| Action::SwitchClaudeAppProfile { id: id.to_owned() })
+                .unwrap_or(Action::None),
+            KeyCode::Char('q') => {
+                self.should_quit = true;
+                Action::Quit
+            }
+            _ => Action::None,
+        }
+    }
+
     fn on_key_after_clamp(&mut self, key: KeyEvent, data: &UiData) -> Action {
         if !self.overlay.is_active() {
             self.pending_overlay = None;
@@ -743,6 +825,13 @@ impl App {
         if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c')) {
             self.should_quit = true;
             return Action::Quit;
+        }
+
+        if self.claude_app_tab {
+            if self.overlay.is_active() {
+                return self.on_overlay_key(key, data);
+            }
+            return self.on_claude_app_tab_key(key);
         }
 
         if key.modifiers.is_empty() {
@@ -817,14 +906,10 @@ impl App {
                 return Action::None;
             }
             KeyCode::Char('[') | KeyCode::Char('【') | KeyCode::Char('［') => {
-                return cycle_app_type(&self.app_type, -1)
-                    .map(Action::SetAppType)
-                    .unwrap_or(Action::None);
+                return self.cycle_top_tab(-1);
             }
             KeyCode::Char(']') | KeyCode::Char('】') | KeyCode::Char('］') => {
-                return cycle_app_type(&self.app_type, 1)
-                    .map(Action::SetAppType)
-                    .unwrap_or(Action::None);
+                return self.cycle_top_tab(1);
             }
             KeyCode::Left if matches!(self.route, Route::Sessions) => {
                 return self.move_sessions_focus_left();

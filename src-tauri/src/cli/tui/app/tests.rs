@@ -1157,6 +1157,46 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
+    #[serial(home_settings)]
+    fn claude_app_tab_follow_locks_independent_switching() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestEnvGuard::isolated(temp_home.path());
+        let mut app = App::new(Some(AppType::Codex));
+        assert!(matches!(
+            app.on_key(key(KeyCode::Char('[')), &data()),
+            Action::RefreshClaudeAppTab
+        ));
+        assert!(app.claude_app_tab);
+        app.claude_app_overview = Some(Ok(serde_json::json!({
+            "following": true, "profiles": [{"id": "native"}]
+        })));
+        assert!(matches!(
+            app.on_key(key(KeyCode::Char(' ')), &data()),
+            Action::None
+        ));
+        assert!(matches!(
+            app.on_key(key(KeyCode::Char('f')), &data()),
+            Action::ToggleClaudeAppFollow { enabled: false }
+        ));
+        app.claude_app_overview = Some(Ok(serde_json::json!({
+            "following": false, "profiles": [{"id": "native"}]
+        })));
+        assert!(
+            matches!(app.on_key(key(KeyCode::Char(' ')), &data()), Action::SwitchClaudeAppProfile { id } if id == "native")
+        );
+        assert!(matches!(
+            app.on_key(key(KeyCode::Enter), &data()),
+            Action::OpenClaudeApp
+        ));
+        assert!(matches!(
+            app.on_key(key(KeyCode::Char('[')), &data()),
+            Action::SetAppType(AppType::Claude)
+        ));
+        assert!(!app.claude_app_tab);
+    }
+
+    #[test]
     #[serial(home_settings)]
     fn app_cycles_left_right() {
         let temp_home = TempDir::new().expect("create temp home");
@@ -1173,6 +1213,13 @@ mod tests {
         })
         .expect("save visible apps");
         let mut app = App::new(Some(AppType::Claude));
+        if cfg!(target_os = "macos") {
+            assert!(matches!(
+                app.on_key(key(KeyCode::Char(']')), &data()),
+                Action::RefreshClaudeAppTab
+            ));
+            assert!(app.claude_app_tab);
+        }
         assert!(matches!(
             app.on_key(key(KeyCode::Char(']')), &data()),
             Action::SetAppType(AppType::Codex)
@@ -1200,6 +1247,13 @@ mod tests {
         })
         .expect("save visible apps");
         let mut app = App::new(Some(AppType::Claude));
+        if cfg!(target_os = "macos") {
+            assert!(matches!(
+                app.on_key(key(KeyCode::Char('】')), &data()),
+                Action::RefreshClaudeAppTab
+            ));
+            assert!(app.claude_app_tab);
+        }
         assert!(matches!(
             app.on_key(key(KeyCode::Char('】')), &data()),
             Action::SetAppType(AppType::Codex)
@@ -1208,6 +1262,13 @@ mod tests {
             app.on_key(key(KeyCode::Char('【')), &data()),
             Action::SetAppType(AppType::OpenClaw)
         ));
+        if cfg!(target_os = "macos") {
+            assert!(matches!(
+                app.on_key(key(KeyCode::Char('］')), &data()),
+                Action::RefreshClaudeAppTab
+            ));
+            assert!(app.claude_app_tab);
+        }
         assert!(matches!(
             app.on_key(key(KeyCode::Char('］')), &data()),
             Action::SetAppType(AppType::Codex)
@@ -1280,6 +1341,12 @@ mod tests {
 
         let mut app = App::new(Some(AppType::Claude));
 
+        if cfg!(target_os = "macos") {
+            assert!(matches!(
+                app.on_key(key(KeyCode::Char(']')), &data()),
+                Action::RefreshClaudeAppTab
+            ));
+        }
         assert!(matches!(
             app.on_key(key(KeyCode::Char(']')), &data()),
             Action::SetAppType(AppType::OpenCode)

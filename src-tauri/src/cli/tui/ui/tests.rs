@@ -4675,6 +4675,31 @@ fn header_only_renders_selected_visible_apps() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
+#[serial(home_settings)]
+fn claude_app_tab_shows_native_profiles() {
+    let _lock = lock_env();
+    let _no_color = EnvGuard::remove("NO_COLOR");
+    let temp_home = TempDir::new().expect("create temp home");
+    let _home = SettingsEnvGuard::set_home(temp_home.path());
+    let mut app = App::new(Some(AppType::Claude));
+    app.claude_app_tab = true;
+    app.claude_app_overview = Some(Ok(json!({
+        "following": false,
+        "currentProfileId": "desktop-a",
+        "currentProfileName": "Native App Provider",
+        "profiles": [{"id": "desktop-a", "name": "Native App Provider"}]
+    })));
+    let buf = render_with_size(&app, &minimal_data(&app.app_type), 120, 40);
+    let header = line_at(&buf, 1);
+    assert!(header.contains("claude-app"), "{header}");
+    assert!(header.contains("Native App Provider"), "{header}");
+    let screen = all_text(&buf);
+    assert!(screen.contains("Claude App"), "{screen}");
+    assert!(screen.contains("Native App Provider"), "{screen}");
+}
+
+#[test]
 #[serial(home_settings)]
 fn header_keeps_all_app_tabs_visible_with_proxy_chip() {
     let _lock = lock_env();

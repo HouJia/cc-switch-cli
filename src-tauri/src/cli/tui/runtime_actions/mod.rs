@@ -531,6 +531,20 @@ pub(crate) fn queue_sessions_project_filter(
     }
 }
 
+fn refresh_claude_app_tab(app: &mut App) {
+    app.claude_app_overview = Some(
+        crate::services::provider::claude_desktop::profile_list()
+            .map_err(|error| error.to_string()),
+    );
+    let count = app
+        .claude_app_overview
+        .as_ref()
+        .and_then(|result| result.as_ref().ok())
+        .and_then(|value| value["profiles"].as_array())
+        .map_or(0, Vec::len);
+    app.claude_app_idx = app.claude_app_idx.min(count.saturating_sub(1));
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "TUI dispatcher receives independent worker channels and request trackers"
@@ -581,12 +595,31 @@ pub(crate) fn handle_action(
 
     match action {
         Action::None => Ok(()),
+        Action::RefreshClaudeAppTab => {
+            refresh_claude_app_tab(ctx.app);
+            Ok(())
+        }
+        Action::SwitchClaudeAppProfile { id } => {
+            let state = super::data::load_state()?;
+            crate::services::provider::claude_desktop::select_profile(&state, &id)?;
+            refresh_claude_app_tab(ctx.app);
+            Ok(())
+        }
+        Action::ToggleClaudeAppFollow { enabled } => {
+            let state = super::data::load_state()?;
+            crate::services::provider::claude_desktop::set_follow(&state, enabled)?;
+            refresh_claude_app_tab(ctx.app);
+            Ok(())
+        }
         Action::OpenClaudeApp => {
             let state = super::data::load_state()?;
             ctx.terminal
                 .with_terminal_restored(|| crate::cli::commands::claude_app::interactive(&state))?;
             *ctx.data = UiData::load(&ctx.app.app_type)?;
             ctx.app.clamp_selections(ctx.data);
+            if ctx.app.claude_app_tab {
+                refresh_claude_app_tab(ctx.app);
+            }
             Ok(())
         }
         Action::CopyToClipboard { text } => {

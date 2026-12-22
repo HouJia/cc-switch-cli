@@ -75,7 +75,11 @@ use skills::*;
 use usage::*;
 
 pub fn render(frame: &mut Frame<'_>, app: &App, data: &UiData) {
-    let theme = theme_for(&app.app_type);
+    let theme = theme_for(if app.claude_app_tab {
+        &AppType::Claude
+    } else {
+        &app.app_type
+    });
 
     let root = Layout::default()
         .direction(Direction::Vertical)
@@ -92,6 +96,13 @@ pub fn render(frame: &mut Frame<'_>, app: &App, data: &UiData) {
         .border_style(Style::default().fg(theme.dim));
     frame.render_widget(header_block.clone(), root[0]);
     render_header(frame, app, data, header_block.inner(root[0]), &theme);
+
+    if app.claude_app_tab {
+        render_claude_app_tab(frame, app, root[1], root[2], &theme);
+        render_overlay(frame, app, data, &theme);
+        render_toast(frame, app, &theme);
+        return;
+    }
 
     let body = Layout::default()
         .direction(Direction::Horizontal)
@@ -112,6 +123,117 @@ pub fn render(frame: &mut Frame<'_>, app: &App, data: &UiData) {
         render_overlay(frame, app, data, &theme);
         render_toast(frame, app, &theme);
     }
+}
+
+fn render_claude_app_tab(
+    frame: &mut Frame<'_>,
+    app: &App,
+    area: Rect,
+    footer: Rect,
+    theme: &theme::Theme,
+) {
+    let root = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(5), Constraint::Min(0)])
+        .split(area);
+    let overview = app
+        .claude_app_overview
+        .as_ref()
+        .and_then(|result| result.as_ref().ok());
+    let following = overview.and_then(|value| value["following"].as_bool());
+    let profile_name = overview
+        .and_then(|value| value["currentProfileName"].as_str())
+        .unwrap_or(texts::none());
+    let mode = match following {
+        Some(true) => crate::t!(
+            "Following Claude Code (read-only)",
+            "跟随 Claude Code（只读）"
+        ),
+        Some(false) => crate::t!("Independent configuration", "独立配置"),
+        None => crate::t!("Loading or unavailable", "正在读取或不可用"),
+    };
+    let mut lines = vec![
+        Line::from(format!("{}: {mode}", crate::t!("Mode", "模式"))),
+        Line::from(format!(
+            "{}: {profile_name}",
+            crate::t!("Current provider", "当前供应商")
+        )),
+    ];
+    if let Some(Err(error)) = &app.claude_app_overview {
+        lines.push(Line::from(error.as_str()));
+    }
+    frame.render_widget(
+        Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+            Block::default()
+                .title(" Claude App ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(theme.dim)),
+        ),
+        root[0],
+    );
+    let active = overview.and_then(|value| {
+        value[if following == Some(true) {
+            "independentProfileId"
+        } else {
+            "currentProfileId"
+        }]
+        .as_str()
+    });
+    let items = overview
+        .and_then(|value| value["profiles"].as_array())
+        .map(|profiles| {
+            profiles
+                .iter()
+                .map(|profile| {
+                    let name = profile["name"].as_str().unwrap_or_default();
+                    let selected = profile["id"].as_str() == active;
+                    let indicator = if selected { "●" } else { "○" };
+                    ListItem::new(format!("{indicator} {name}"))
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let mut state = ListState::default();
+    if !items.is_empty() {
+        state.select(Some(app.claude_app_idx.min(items.len() - 1)));
+    }
+    let label = if following == Some(true) {
+        crate::t!(
+            "Saved independent profiles (locked)",
+            "独立供应商（已锁定）"
+        )
+    } else {
+        crate::t!("Independent providers", "独立供应商")
+    };
+    frame.render_stateful_widget(
+        List::new(items)
+            .block(
+                Block::default()
+                    .title(label)
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(theme.dim)),
+            )
+            .highlight_style(
+                Style::default()
+                    .fg(theme.fg_strong)
+                    .bg(theme.surface)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        root[1],
+        &mut state,
+    );
+    let hint = if following == Some(true) {
+        crate::t!(
+            "[ ] Client · F Disable follow · Enter Manage · R Refresh · Esc Back",
+            "[ ] 切换客户端 · F 关闭跟随 · Enter 管理 · R 刷新 · Esc 返回"
+        )
+    } else {
+        crate::t!(
+            "[ ] Client · ↑↓ Select · Space Switch · F Follow · Enter Manage · R Refresh",
+            "[ ] 切换客户端 · ↑↓ 选择 · 空格 切换 · F 跟随 · Enter 管理 · R 刷新"
+        )
+    };
+    frame.render_widget(Paragraph::new(hint), footer);
 }
 
 pub(super) fn proxy_open_flash_effect(area: Rect) -> tachyonfx::Effect {

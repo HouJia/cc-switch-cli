@@ -4,7 +4,7 @@ Claude Code provider cards remain in the CC Switch CLI database. Claude App prov
 
 ## Independent management
 
-Open `cc-switch claude-app` or press **D** in the Claude Code provider list. The manager offers provider selection, addition, editing, deletion of inactive profiles, and synchronization. Quit Claude App before writing its configuration and reopen it afterwards. JSON editing uses the configured local editor; credentials are never printed by list or status.
+Open `cc-switch claude-app`, or select the **claude-app** top tab with **[ / ]** and press **Enter**. **D** in the Claude Code provider list also opens the manager. The manager offers provider selection, addition, editing, deletion of inactive profiles, and synchronization. Quit Claude App before writing its configuration and reopen it afterwards. JSON editing uses the configured local editor; credentials are never printed by list or status.
 
 ```sh
 cc-switch claude-app status

@@ -145,7 +145,7 @@ pub(super) fn render_header(
             .into_iter()
             .enumerate()
             .flat_map(|(idx, app_type)| {
-                let style = if app_type == app.app_type {
+                let style = if app_type == app.app_type && !app.claude_app_tab {
                     active_chip_style(theme)
                 } else {
                     inactive_chip_style(theme)
@@ -155,34 +155,61 @@ pub(super) fn render_header(
                     spans.push(Span::raw(" "));
                 }
                 spans.push(Span::styled(format!(" {} ", app_type.as_str()), style));
+                if cfg!(target_os = "macos") && app_type == AppType::Claude {
+                    spans.push(Span::raw(" "));
+                    spans.push(Span::styled(
+                        " claude-app ",
+                        if app.claude_app_tab {
+                            active_chip_style(theme)
+                        } else {
+                            inactive_chip_style(theme)
+                        },
+                    ));
+                }
                 spans
             })
             .collect::<Vec<_>>(),
     );
 
-    let proxy_badge = data
-        .proxy
-        .routes_current_app_through_proxy(&app.app_type)
-        .map(|enabled| {
-            let text = texts::tui_header_proxy_status_with_failover(
-                enabled,
-                data.proxy.auto_failover_enabled,
-            );
-            let style = if enabled {
-                selection_style(theme)
-            } else if theme.no_color {
-                Style::default().add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(theme.fg_strong).bg(theme.surface)
-            };
-            (format!("  {text}  "), style)
-        });
+    let proxy_badge = (!app.claude_app_tab)
+        .then(|| {
+            data.proxy
+                .routes_current_app_through_proxy(&app.app_type)
+                .map(|enabled| {
+                    let text = texts::tui_header_proxy_status_with_failover(
+                        enabled,
+                        data.proxy.auto_failover_enabled,
+                    );
+                    let style = if enabled {
+                        selection_style(theme)
+                    } else if theme.no_color {
+                        Style::default().add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(theme.fg_strong).bg(theme.surface)
+                    };
+                    (format!("  {text}  "), style)
+                })
+        })
+        .flatten();
 
     let available_after_title = area.width.saturating_sub(title_width);
     let status_text_full = format!(
         "{}: {}",
-        header_status_label(&app.app_type),
-        header_status_value(app, data, available_after_title)
+        if app.claude_app_tab {
+            strip_trailing_colon(texts::provider_label())
+        } else {
+            header_status_label(&app.app_type)
+        },
+        if app.claude_app_tab {
+            app.claude_app_overview
+                .as_ref()
+                .and_then(|r| r.as_ref().ok())
+                .and_then(|v| v["currentProfileName"].as_str())
+                .unwrap_or(texts::none())
+                .to_owned()
+        } else {
+            header_status_value(app, data, available_after_title)
+        }
     );
     let proxy_badge_width = proxy_badge
         .as_ref()

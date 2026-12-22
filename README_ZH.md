@@ -93,7 +93,7 @@ cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
 
 ### 试用 Jace 扩展命令
 
-修改 Claude App 配置前完全退出 App，修改后重新打开。Claude Code 供应商列表中按 **D** 打开独立 App 管理器，也可直接执行：
+修改 Claude App 配置前完全退出 App，修改后重新打开。按 **[ / ]** 切换至顶部独立 **claude-app** 标签，再按 **Enter** 管理供应商；Claude Code 供应商列表中的 **D** 也可打开管理器，也可直接执行：
 
 ```sh
 cc-switch claude-app

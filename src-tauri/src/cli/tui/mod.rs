@@ -2213,6 +2213,9 @@ fn cache_invalidation_for_action(action: &Action) -> CacheInvalidation {
         | Action::SwitchRoute(_)
         | Action::Quit
         | Action::SetAppType(_)
+        | Action::RefreshClaudeAppTab
+        | Action::SwitchClaudeAppProfile { .. }
+        | Action::ToggleClaudeAppFollow { .. }
         | Action::LocalEnvRefresh
         | Action::CopyToClipboard { .. }
         | Action::SessionsRefresh
