@@ -54,7 +54,7 @@ fn add(home: &Path, id: &str) {
         &config,
         &json!({
             "env":{"ANTHROPIC_BASE_URL":format!("https://{id}.example.invalid"),"ANTHROPIC_AUTH_TOKEN":format!("synthetic-{id}")},
-            "modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"claude-opus-synthetic","label":format!("Synthetic · {id}")}]}
+            "modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"gpt-synthetic"},{"model":"claude-opus-synthetic","label":format!("Synthetic · {id}")}]}
         }),
     );
     run(
@@ -169,6 +169,24 @@ fn independent_profiles_follow_and_sync_through_cli() {
     assert_eq!(
         read(&follow_file)["inferenceGatewayApiKey"],
         "synthetic-second"
+    );
+    assert_eq!(
+        read(&follow_file)["inferenceModels"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        read(&follow_file)["inferenceModels"][0]["name"],
+        "claude-opus-synthetic"
+    );
+    assert_eq!(
+        read(&settings)["modelPicker"]["options"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
     );
     run(home, &["claude-app", "switch", "native-first"], false);
     run(home, &["claude-app", "sync-from-code", "first"], false);

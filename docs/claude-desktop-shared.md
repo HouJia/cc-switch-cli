@@ -25,7 +25,7 @@ cc-switch claude-app sync-from-code <code-provider-id> --profile <app-profile-id
 cc-switch claude-app sync-to-code <app-profile-id>
 ```
 
-Copying from Code creates an independent App profile, or updates the explicitly selected profile while retaining unrelated native settings. Copying to Code creates an independent provider card. Neither changes the other client's selection. Only compatible static direct Anthropic gateways are transferable. Native credential helpers, managed accounts, and proxy-translated formats need independent configuration. The App may store credentials in a protected representation; verify or replace the copied Code credential before using that provider. No client compatibility is inferred from a successful copy.
+Copying from Code creates an independent App profile, or updates the explicitly selected profile while retaining unrelated native settings. Copying to Code creates an independent provider card. Neither changes the other client's selection. Only compatible static direct Anthropic gateways are transferable. A mixed Code model menu projects only full Claude model IDs into the App, preserving the complete Code menu. An explicit menu with no compatible IDs cannot be copied or followed. Native credential helpers, managed accounts, and proxy-translated formats need independent configuration. The App may store credentials in a protected representation; verify or replace the copied Code credential before using that provider. No client compatibility is inferred from a successful copy.
 
 ## Continuous following
 

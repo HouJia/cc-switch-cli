@@ -174,7 +174,8 @@ fn shared_profile(provider: &Provider, profile: &mut Value) -> Result<(), AppErr
         .and_then(|p| p.get("options"))
         .and_then(Value::as_array);
     let mut options = Vec::new();
-    if let Some(picker) = picker.filter(|rows| !rows.is_empty()) {
+    let explicit_picker = picker.filter(|rows| !rows.is_empty());
+    if let Some(picker) = explicit_picker {
         options = picker.clone();
     } else {
         if let Some(model) = env
@@ -217,7 +218,9 @@ fn shared_profile(provider: &Provider, profile: &mut Value) -> Result<(), AppErr
             .ok_or_else(|| fail("Invalid Claude Code model menu"))?;
         let (id, supports_one_m) = crate::claude_model_config::split_claude_one_m_marker(raw);
         if !id.starts_with("claude-") || id.contains('[') {
-            return Err(fail("Claude App requires a full compatible model ID; configure the App independently for this Code menu"));
+            // Code gateways may expose additional model families. Project only
+            // the Claude IDs that the native App can accept.
+            continue;
         }
         if let Some(existing) = models
             .iter_mut()
@@ -243,6 +246,9 @@ fn shared_profile(provider: &Provider, profile: &mut Value) -> Result<(), AppErr
             model["supports1m"] = json!(true);
         }
         models.push(model);
+    }
+    if models.is_empty() && explicit_picker.is_some() {
+        return Err(fail("Claude App requires at least one full compatible model ID in the Code menu; configure the App independently for this provider"));
     }
     if models.is_empty() {
         // Discovery mode should not carry over a previous gateway's list.
@@ -720,7 +726,7 @@ mod tests {
         let provider = Provider::with_id(
             "code".into(),
             "Code".into(),
-            json!({"env":{"ANTHROPIC_BASE_URL":"https://example.invalid","ANTHROPIC_AUTH_TOKEN":"synthetic"}, "modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"claude-opus-test"}]}}),
+            json!({"env":{"ANTHROPIC_BASE_URL":"https://example.invalid","ANTHROPIC_AUTH_TOKEN":"synthetic"}, "modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"gpt-test"},{"model":"claude-opus-test"},{"model":"gemini-test"},{"model":"claude-sonnet-test[1m]"}]}}),
             None,
         );
         let prepared = prepare_follow(&mut library, "following", &provider, true).unwrap();
@@ -729,13 +735,27 @@ mod tests {
         let profile: Value =
             serde_json::from_slice(&patch.apply(&file.path, None).unwrap()).unwrap();
         assert_eq!(profile["inferenceGatewayApiKey"], "synthetic");
+        assert_eq!(profile["inferenceModels"].as_array().unwrap().len(), 2);
         assert_eq!(profile["inferenceModels"][0]["name"], "claude-opus-test");
+        assert_eq!(profile["inferenceModels"][1]["name"], "claude-sonnet-test");
+        assert_eq!(profile["inferenceModels"][1]["supports1m"], true);
         assert_eq!(library.active(), Some("following"));
         assert_eq!(library.meta["extra"], true);
         assert_eq!(
             std::fs::read_to_string(independent).unwrap(),
             r#"{"inferenceGatewayApiKey":"independent"}"#
         );
+    }
+
+    #[test]
+    fn explicit_picker_without_compatible_models_cannot_be_followed() {
+        let provider = Provider::with_id(
+            "code".into(),
+            "Code".into(),
+            json!({"env":{"ANTHROPIC_BASE_URL":"https://example.invalid","ANTHROPIC_AUTH_TOKEN":"synthetic"}, "modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"gpt-test"},{"model":"gemini-test"}]}}),
+            None,
+        );
+        assert!(project(&provider).is_err());
     }
 
     #[test]
