@@ -52,6 +52,9 @@ fn run(cli: Cli) -> Result<(), AppError> {
         None | Some(Commands::Interactive) => {
             cc_switch_lib::cli::interactive::run_with_state(cli.app, startup_state)
         }
+        Some(Commands::ClaudeApp { command }) => {
+            cc_switch_lib::cli::commands::claude_app::execute(command, startup_state)
+        }
         Some(Commands::Auth(cmd)) => cc_switch_lib::cli::commands::auth::execute(cmd),
         Some(Commands::Provider(cmd)) => {
             cc_switch_lib::cli::commands::provider::execute_with_state(cmd, cli.app, startup_state)

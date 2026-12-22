@@ -113,9 +113,17 @@ pub(crate) mod providers {
         LaunchTemp,
         Failover,
         SetDefault,
+        ClaudeApp,
     }
 
     pub(crate) const BINDINGS: &[Binding<Intent>] = &[
+        Binding {
+            display: "D",
+            keys: &[KeyCode::Char('D')],
+            intent: Intent::ClaudeApp,
+            label: |_, _| "Claude App",
+            shown: |app, _| cfg!(target_os = "macos") && app.app_type == AppType::Claude,
+        },
         Binding {
             display: "Enter",
             keys: &[KeyCode::Enter],

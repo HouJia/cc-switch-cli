@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug, Clone)]
 pub enum Action {
     None,
+    OpenClaudeApp,
     #[allow(dead_code)]
     ReloadData,
     SwitchRoute(Route),

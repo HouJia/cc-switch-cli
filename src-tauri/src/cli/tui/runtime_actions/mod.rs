@@ -581,6 +581,14 @@ pub(crate) fn handle_action(
 
     match action {
         Action::None => Ok(()),
+        Action::OpenClaudeApp => {
+            let state = super::data::load_state()?;
+            ctx.terminal
+                .with_terminal_restored(|| crate::cli::commands::claude_app::interactive(&state))?;
+            *ctx.data = UiData::load(&ctx.app.app_type)?;
+            ctx.app.clamp_selections(ctx.data);
+            Ok(())
+        }
         Action::CopyToClipboard { text } => {
             match ctx.terminal.copy_to_clipboard(&text) {
                 Ok(ClipboardCopyOutcome::Confirmed) => ctx

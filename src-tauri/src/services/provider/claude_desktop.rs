@@ -1,10 +1,4 @@
-//! Optional Claude Desktop projection of a Claude Code provider.
-//!
-//! The current provider remains the existing Claude pointer. A link either
-//! selects an existing native profile, preserving its credentials and policy,
-//! or projects the provider's direct Anthropic gateway into that profile.
-//! The native profile and selector participate in the same live operation as
-//! settings.json, so malformed files are rejected before any publication.
+//! Independent Claude App profiles and optional Claude Code projection.
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -14,8 +8,6 @@ use crate::live::engine::{digest, read_current, LiveFile};
 use crate::live::patch::json::{parse, serialize};
 use crate::live::patch::{Guarded, WholeFile};
 use crate::mode::operation::FileChange;
-#[cfg(any(feature = "cli", test))]
-use crate::provider::ClaudeDesktopLink;
 use crate::provider::Provider;
 
 #[derive(Clone)]
@@ -78,22 +70,6 @@ fn list_from_meta(meta: &Value) -> Result<&Vec<Value>, AppError> {
         }
     }
     Ok(entries)
-}
-
-#[cfg(feature = "cli")]
-pub(crate) fn profile_list() -> Result<Value, AppError> {
-    let library = library_path();
-    let meta_path = library.join("_meta.json");
-    let bytes = read_current(&meta_path)?
-        .ok_or_else(|| fail("Claude Desktop profile library was not found"))?;
-    let (meta, _) = parse(&meta_path, Some(&bytes))?;
-    let current = meta.get("appliedId").and_then(Value::as_str);
-    let entries = list_from_meta(&meta)?.iter().map(|entry| {
-        let id = entry.get("id").and_then(Value::as_str).unwrap_or_default();
-        let name = entry.get("name").and_then(Value::as_str).unwrap_or(id);
-        json!({"id": id, "name": name, "available": profile_path(&library,id).is_ok_and(|p| p.is_file())})
-    }).collect::<Vec<_>>();
-    Ok(json!({"currentProfileId": current, "profiles": entries}))
 }
 
 /// Only the explicitly shared direct gateway mode may copy an auth field.
@@ -189,45 +165,89 @@ fn shared_profile(provider: &Provider, profile: &mut Value) -> Result<(), AppErr
     obj.insert("inferenceGatewayBaseUrl".into(), json!(base));
     obj.insert("inferenceGatewayAuthScheme".into(), json!(scheme));
     obj.insert("inferenceGatewayApiKey".into(), json!(credential));
-    // Explicit full model menus are the common list. Native-only model capability
-    // fields are retained by matching IDs. Dynamic/alias menus leave discovery
-    // and the profile's existing models intact.
-    if let Some(options) = provider
+    // A replaced model picker is authoritative. Otherwise use explicit full
+    // model IDs from the role configuration, with the default model first.
+    let picker = provider
         .settings_config
         .get("modelPicker")
         .filter(|p| p.get("replaceBuiltInOptions").and_then(Value::as_bool) == Some(true))
         .and_then(|p| p.get("options"))
-        .and_then(Value::as_array)
-        .filter(|rows| {
-            !rows.is_empty()
-                && rows.iter().all(|row| {
-                    row.get("model")
-                        .and_then(Value::as_str)
-                        .is_some_and(|id| id.starts_with("claude-") && !id.contains('['))
-                })
-        })
-    {
-        let previous = obj
-            .get("inferenceModels")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mut models = Vec::new();
-        for option in options {
-            let id = option.get("model").and_then(Value::as_str).unwrap();
-            let mut model = previous
-                .iter()
-                .find(|m| m.get("name").and_then(Value::as_str) == Some(id))
-                .cloned()
-                .unwrap_or_else(|| json!({"name": id}));
-            if let Some(label) = option.get("label").and_then(Value::as_str) {
-                model["labelOverride"] = json!(label);
+        .and_then(Value::as_array);
+    let mut options = Vec::new();
+    if let Some(picker) = picker.filter(|rows| !rows.is_empty()) {
+        options = picker.clone();
+    } else {
+        if let Some(model) = env
+            .get(crate::claude_model_config::CLAUDE_DEFAULT_MODEL_ENV_KEY)
+            .and_then(Value::as_str)
+        {
+            if model.starts_with("claude-") {
+                options.push(json!({"model": model}));
             }
-            if let Some(behaves_as) = option.get("behavesAs").and_then(Value::as_str) {
-                model["behavesAs"] = json!(behaves_as);
-            }
-            models.push(model);
         }
+        for role in crate::claude_model_config::ClaudeModelRole::ALL {
+            let Some(model) = env
+                .get(role.model_env_key())
+                .and_then(Value::as_str)
+                .filter(|model| model.starts_with("claude-"))
+            else {
+                continue;
+            };
+            let mut option = json!({"model": model});
+            if let Some(label) = role
+                .display_name_env_key()
+                .and_then(|key| env.get(key))
+                .and_then(Value::as_str)
+            {
+                option["label"] = json!(label);
+            }
+            options.push(option);
+        }
+    }
+    let previous = obj
+        .get("inferenceModels")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut models: Vec<Value> = Vec::new();
+    for option in options {
+        let raw = option
+            .get("model")
+            .and_then(Value::as_str)
+            .ok_or_else(|| fail("Invalid Claude Code model menu"))?;
+        let (id, supports_one_m) = crate::claude_model_config::split_claude_one_m_marker(raw);
+        if !id.starts_with("claude-") || id.contains('[') {
+            return Err(fail("Claude App requires a full compatible model ID; configure the App independently for this Code menu"));
+        }
+        if let Some(existing) = models
+            .iter_mut()
+            .find(|model| model["name"].as_str() == Some(&id))
+        {
+            if supports_one_m {
+                existing["supports1m"] = json!(true);
+            }
+            continue;
+        }
+        let mut model = previous
+            .iter()
+            .find(|m| m.get("name").and_then(Value::as_str) == Some(&id))
+            .cloned()
+            .unwrap_or_else(|| json!({"name": id}));
+        if let Some(label) = option.get("label").and_then(Value::as_str) {
+            model["labelOverride"] = json!(label);
+        }
+        if let Some(behaves_as) = option.get("behavesAs").and_then(Value::as_str) {
+            model["behavesAs"] = json!(behaves_as);
+        }
+        if supports_one_m {
+            model["supports1m"] = json!(true);
+        }
+        models.push(model);
+    }
+    if models.is_empty() {
+        // Discovery mode should not carry over a previous gateway's list.
+        obj.shift_remove("inferenceModels");
+    } else {
         obj.insert("inferenceModels".into(), Value::Array(models));
     }
     Ok(())
@@ -243,299 +263,489 @@ fn guarded(path: &Path, pre: Option<&[u8]>, bytes: Vec<u8>) -> (LiveFile, Guarde
     )
 }
 
-pub(super) fn prepare_at(
-    library: &Path,
-    provider: &Provider,
-) -> Result<Option<PreparedDesktop>, AppError> {
-    let Some(link) = provider
-        .meta
-        .as_ref()
-        .and_then(|m| m.claude_desktop.as_ref())
-    else {
-        return Ok(None);
-    };
-    let meta_path = library.join("_meta.json");
-    let profile_path = profile_path(library, &link.profile_id)?;
-    for path in [library, meta_path.as_path(), profile_path.as_path()] {
-        if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-            return Err(fail("Claude Desktop profile library contains a symbolic link; refusing to write through it"));
-        }
-    }
-    let meta_bytes = read_current(&meta_path)?
-        .ok_or_else(|| fail("Claude Desktop profile library was not found"))?;
-    let (mut meta, meta_style) = parse(&meta_path, Some(&meta_bytes))?;
-    let exists = list_from_meta(&meta)?
-        .iter()
-        .any(|entry| entry.get("id").and_then(Value::as_str) == Some(&link.profile_id));
-    let profile_bytes = read_current(&profile_path)?;
-    if !exists && !(link.managed && link.share_gateway) {
-        return Err(fail("Linked Claude Desktop profile no longer exists"));
-    }
-    if profile_bytes.is_none() && (exists || !link.managed) {
-        return Err(fail("Linked Claude Desktop profile file is missing"));
-    }
-    let (mut profile, profile_style) = parse(&profile_path, profile_bytes.as_deref())?;
-    let mut files = Vec::new();
-    if link.share_gateway {
-        shared_profile(provider, &mut profile)?;
-        if !exists {
-            profile["deploymentDisplayName"] = json!(provider.name);
-            profile["endUserAttribution"] = json!(false);
-        }
-        files.push(guarded(
-            &profile_path,
-            profile_bytes.as_deref(),
-            serialize(&profile_path, &profile, &profile_style)?,
-        ));
-    }
-    if !exists {
-        meta.get_mut("entries")
-            .and_then(Value::as_array_mut)
-            .unwrap()
-            .push(json!({"id": link.profile_id, "name": provider.name}));
-    }
-    meta["appliedId"] = json!(link.profile_id);
-    files.push(guarded(
-        &meta_path,
-        Some(&meta_bytes),
-        serialize(&meta_path, &meta, &meta_style)?,
-    ));
-    Ok(Some(PreparedDesktop { files }))
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FollowMode {
+    profile_id: Option<String>,
+    independent_id: Option<String>,
 }
 
-/// Preparation is pure: no file is written. Only global switch operations
-/// include Desktop changes. Temporary `start`/export paths never invoke it.
-pub(super) fn prepare(provider: &Provider) -> Result<Option<PreparedDesktop>, AppError> {
-    if provider
-        .meta
-        .as_ref()
-        .and_then(|m| m.claude_desktop.as_ref())
-        .is_none()
+fn mode_path() -> PathBuf {
+    crate::live::engine::DeviceStore::for_device().file("claude-app-follow.json")
+}
+
+fn read_mode() -> Result<(FollowMode, Option<Vec<u8>>), AppError> {
+    let path = mode_path();
+    let bytes = checked_read(&path)?;
+    let mode: FollowMode = bytes
+        .as_deref()
+        .map(serde_json::from_slice)
+        .transpose()
+        .map_err(|_| fail("Invalid Claude App follow configuration"))?
+        .unwrap_or_default();
+    if mode.profile_id.as_deref().is_some_and(|id| !valid_id(id))
+        || mode
+            .independent_id
+            .as_deref()
+            .is_some_and(|id| !valid_id(id))
+        || (mode.independent_id.is_some() && mode.profile_id == mode.independent_id)
     {
-        return Ok(None);
+        return Err(fail("Invalid Claude App follow profile identifiers"));
     }
+    Ok((mode, bytes))
+}
+
+pub(crate) fn following() -> Result<bool, AppError> {
+    Ok(cfg!(target_os = "macos") && read_mode()?.0.profile_id.is_some())
+}
+
+fn checked_read(path: &Path) -> Result<Option<Vec<u8>>, AppError> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(fail("Claude App configuration contains a symbolic link"));
+    }
+    Ok(read_current(path)?)
+}
+
+struct Library {
+    path: PathBuf,
+    bytes: Option<Vec<u8>>,
+    meta: Value,
+    style: crate::live::patch::json::JsonStyle,
+}
+
+impl Library {
+    fn load(path: &Path) -> Result<Self, AppError> {
+        if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(fail("Claude App configuration library is a symbolic link"));
+        }
+        let meta_path = path.join("_meta.json");
+        let bytes = checked_read(&meta_path)?;
+        let (mut meta, style) = parse(&meta_path, bytes.as_deref())?;
+        if bytes.is_none() {
+            meta = json!({"entries": []});
+        }
+        list_from_meta(&meta)?;
+        Ok(Self {
+            path: path.to_owned(),
+            bytes,
+            meta,
+            style,
+        })
+    }
+
+    fn active(&self) -> Option<&str> {
+        self.meta.get("appliedId").and_then(Value::as_str)
+    }
+
+    fn entry(&self, id: &str) -> Result<&Value, AppError> {
+        list_from_meta(&self.meta)?
+            .iter()
+            .find(|entry| entry["id"].as_str() == Some(id))
+            .ok_or_else(|| fail("Claude App provider does not exist"))
+    }
+
+    fn read_profile(&self, id: &str) -> Result<(Value, Vec<u8>), AppError> {
+        self.entry(id)?;
+        let path = profile_path(&self.path, id)?;
+        let bytes =
+            checked_read(&path)?.ok_or_else(|| fail("Claude App provider file is missing"))?;
+        let (value, _) = parse(&path, Some(&bytes))?;
+        Ok((value, bytes))
+    }
+
+    fn select(&mut self, id: Option<&str>) -> Result<(), AppError> {
+        if let Some(id) = id {
+            self.read_profile(id)?;
+            self.meta["appliedId"] = json!(id);
+        } else {
+            self.meta.as_object_mut().unwrap().shift_remove("appliedId");
+        }
+        Ok(())
+    }
+
+    fn put(
+        &mut self,
+        id: &str,
+        name: &str,
+        value: &Value,
+        create: bool,
+    ) -> Result<(LiveFile, Guarded), AppError> {
+        if !value.is_object() || name.trim().is_empty() {
+            return Err(fail("Claude App provider requires a name and JSON object"));
+        }
+        if value["inferenceProvider"].as_str() == Some("gateway")
+            && value["inferenceCredentialKind"].as_str() == Some("static")
+        {
+            let has_value = |field| {
+                value[field]
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty())
+            };
+            if !has_value("inferenceGatewayBaseUrl") || !has_value("inferenceGatewayApiKey") {
+                return Err(fail(
+                    "Static Claude App gateway requires a URL and credential",
+                ));
+            }
+        }
+        let path = profile_path(&self.path, id)?;
+        let bytes = checked_read(&path)?;
+        let entries = self.meta["entries"].as_array_mut().unwrap();
+        let entry = entries
+            .iter_mut()
+            .find(|entry| entry["id"].as_str() == Some(id));
+        match (create, entry, bytes.as_ref()) {
+            (true, None, None) => entries.push(json!({"id": id, "name": name})),
+            (false, Some(entry), Some(_)) => entry["name"] = json!(name),
+            _ => {
+                return Err(fail(
+                    "Claude App provider registration conflicts with its file",
+                ))
+            }
+        }
+        let (_, style) = parse(&path, bytes.as_deref())?;
+        Ok(guarded(
+            &path,
+            bytes.as_deref(),
+            serialize(&path, value, &style)?,
+        ))
+    }
+
+    fn remove(&mut self, id: &str) -> Result<(LiveFile, Guarded), AppError> {
+        let (_, bytes) = self.read_profile(id)?;
+        self.meta["entries"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["id"].as_str() != Some(id));
+        let path = profile_path(&self.path, id)?;
+        Ok((
+            LiveFile::private(path),
+            Guarded {
+                expected_pre: digest(Some(&bytes)),
+                then: WholeFile::Delete,
+            },
+        ))
+    }
+
+    fn change(&self) -> Result<(LiveFile, Guarded), AppError> {
+        let path = self.path.join("_meta.json");
+        Ok(guarded(
+            &path,
+            self.bytes.as_deref(),
+            serialize(&path, &self.meta, &self.style)?,
+        ))
+    }
+}
+
+fn require_closed() -> Result<(), AppError> {
     if !cfg!(target_os = "macos") {
-        // Provider records may be restored on another platform. Keep their
-        // Code behavior available even when no macOS Desktop adapter exists.
-        return Ok(None);
+        return Err(fail("Claude App management is available on macOS"));
     }
-    // An open Desktop session keeps its previous provider, so never present a
-    // global switch as complete while the native app is running. The test
-    // sandbox uses only the synthetic home and does not inspect real processes.
     if !cfg!(test) && std::env::var_os("CC_SWITCH_TEST_HOME").is_none() {
         let status = std::process::Command::new("/usr/bin/pgrep")
             .args(["-x", "Claude"])
             .stdout(std::process::Stdio::null())
             .status()
-            .map_err(|_| fail("Unable to check Claude Desktop process state"))?;
+            .map_err(|_| fail("Unable to check Claude App process state"))?;
         match status.code() {
             Some(1) => {}
-            Some(0) => return Err(fail(
-                "Quit Claude Desktop before switching the linked Claude provider, then reopen it",
-            )),
-            _ => return Err(fail("Unable to check Claude Desktop process state")),
+            Some(0) => {
+                return Err(fail(
+                    "Quit Claude App before modifying its provider configuration, then reopen it",
+                ))
+            }
+            _ => return Err(fail("Unable to check Claude App process state")),
         }
     }
-    prepare_at(&library_path(), provider)
+    Ok(())
+}
+
+fn project(provider: &Provider) -> Result<Value, AppError> {
+    let mut profile = json!({"deploymentDisplayName": provider.name, "endUserAttribution": false});
+    shared_profile(provider, &mut profile)?;
+    Ok(profile)
+}
+
+fn prepare_follow(
+    library: &mut Library,
+    id: &str,
+    provider: &Provider,
+    create: bool,
+) -> Result<PreparedDesktop, AppError> {
+    let profile = project(provider)?;
+    let name = format!("{} (Claude Code)", provider.name);
+    let change = library.put(id, &name, &profile, create)?;
+    library.meta["appliedId"] = json!(id);
+    Ok(PreparedDesktop {
+        files: vec![change, library.change()?],
+    })
+}
+
+// Called by the existing Claude transaction after acquiring its write lock.
+pub(super) fn prepare(provider: &Provider) -> Result<Option<PreparedDesktop>, AppError> {
+    if !cfg!(target_os = "macos") {
+        return Ok(None);
+    }
+    let Some(id) = read_mode()?.0.profile_id else {
+        return Ok(None);
+    };
+    require_closed()?;
+    let mut library = Library::load(&library_path())?;
+    prepare_follow(&mut library, &id, provider, false).map(Some)
 }
 
 #[cfg(feature = "cli")]
-pub(crate) fn validate_link(provider: &Provider, link: &ClaudeDesktopLink) -> Result<(), AppError> {
-    if !cfg!(target_os = "macos") {
-        return Err(fail("Claude Desktop linking presently supports macOS"));
+fn run_changes(
+    write: &crate::mode::operation::AppWrite<'_>,
+    files: Vec<(LiveFile, Guarded)>,
+) -> Result<(), AppError> {
+    let prepared = PreparedDesktop { files };
+    write.run(
+        "claude-app",
+        &prepared.changes().collect::<Vec<_>>(),
+        crate::mode::state::PendingTarget::default(),
+    )?;
+    Ok(())
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn profile_list() -> Result<Value, AppError> {
+    let library = Library::load(&library_path())?;
+    let mode = read_mode()?.0;
+    let profiles = list_from_meta(&library.meta)?.iter().filter(|entry| entry["id"].as_str() != mode.profile_id.as_deref()).map(|entry| {
+        let id = entry["id"].as_str().unwrap();
+        json!({"id": id, "name": entry["name"].as_str().unwrap_or(id), "available": profile_path(&library.path, id).is_ok_and(|p| p.is_file())})
+    }).collect::<Vec<_>>();
+    Ok(
+        json!({"following": mode.profile_id.is_some(), "currentProfileId": library.active(), "independentProfileId": if mode.profile_id.is_some() { mode.independent_id.as_deref() } else { library.active() }, "followProfileId": mode.profile_id, "selectionSynced": mode.profile_id.as_deref().is_some_and(|id| library.active() == Some(id)), "currentProfileName": library.active().and_then(|id| library.entry(id).ok()).and_then(|entry| entry["name"].as_str()), "profiles": profiles}),
+    )
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn set_follow(state: &crate::AppState, enabled: bool) -> Result<(), AppError> {
+    require_closed()?;
+    let _switch_guard =
+        futures::executor::block_on(state.proxy_service.lock_switch_for_app("claude"));
+    let write = crate::mode::operation::AppWrite::begin(&state.db, "claude")?;
+    let (mut mode, old) = read_mode()?;
+    if mode.profile_id.is_some() == enabled {
+        return Ok(());
     }
-    let mut copy = provider.clone();
-    copy.meta
-        .get_or_insert_with(Default::default)
-        .claude_desktop = Some(link.clone());
-    prepare_at(&library_path(), &copy).map(|_| ())
+    let mut library = Library::load(&library_path())?;
+    let mut files = if enabled {
+        if state
+            .proxy_service
+            .is_app_takeover_active_sync(&crate::app_config::AppType::Claude)
+            .map_err(AppError::Message)?
+        {
+            return Err(fail(
+                "Turn off Claude Code proxy takeover before enabling follow mode",
+            ));
+        }
+        let current = super::ProviderService::current(state, crate::app_config::AppType::Claude)?;
+        let provider = state
+            .db
+            .get_provider_by_id(&current, "claude")?
+            .ok_or_else(|| fail("Select a compatible Claude Code provider first"))?;
+        let id = uuid::Uuid::new_v4().to_string();
+        if let Some(active) = library.active() {
+            library.read_profile(active)?;
+        }
+        mode.independent_id = library.active().map(str::to_owned);
+        mode.profile_id = Some(id.clone());
+        prepare_follow(&mut library, &id, &provider, true)?.files
+    } else {
+        let id = mode.profile_id.take().unwrap();
+        library.select(mode.independent_id.as_deref())?;
+        mode.independent_id = None;
+        let remove = library.remove(&id)?;
+        vec![library.change()?, remove]
+    };
+    let bytes = serde_json::to_vec_pretty(&mode)
+        .map_err(|_| fail("Cannot serialize Claude App follow mode"))?;
+    files.push(guarded(&mode_path(), old.as_deref(), bytes));
+    run_changes(&write, files)
+}
+
+#[cfg(feature = "cli")]
+fn independent_library() -> Result<Library, AppError> {
+    if following()? {
+        return Err(fail("Claude App is following Claude Code; disable follow mode to edit or sync independent profiles"));
+    }
+    Library::load(&library_path())
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn select_profile(state: &crate::AppState, id: &str) -> Result<(), AppError> {
+    require_closed()?;
+    let write = crate::mode::operation::AppWrite::begin(&state.db, "claude")?;
+    let mut library = independent_library()?;
+    library.select(Some(id))?;
+    run_changes(&write, vec![library.change()?])
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn read_profile(id: &str) -> Result<(String, Value, Vec<u8>), AppError> {
+    let library = independent_library()?;
+    let name = library.entry(id)?["name"].as_str().unwrap_or(id).to_owned();
+    let (value, bytes) = library.read_profile(id)?;
+    Ok((name, value, bytes))
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn save_profile(
+    state: &crate::AppState,
+    id: &str,
+    name: &str,
+    value: &Value,
+    previous: Option<&[u8]>,
+) -> Result<(), AppError> {
+    require_closed()?;
+    let write = crate::mode::operation::AppWrite::begin(&state.db, "claude")?;
+    let mut library = independent_library()?;
+    if let Some(previous) = previous {
+        if library.read_profile(id)?.1 != previous {
+            return Err(fail("Claude App profile changed while editing; reopen it"));
+        }
+    }
+    let change = library.put(id, name, value, previous.is_none())?;
+    run_changes(&write, vec![change, library.change()?])
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn delete_profile(state: &crate::AppState, id: &str) -> Result<(), AppError> {
+    require_closed()?;
+    let write = crate::mode::operation::AppWrite::begin(&state.db, "claude")?;
+    let mut library = independent_library()?;
+    if library.active() == Some(id) {
+        return Err(fail(
+            "Switch to another Claude App provider before deleting this one",
+        ));
+    }
+    let remove = library.remove(id)?;
+    run_changes(&write, vec![library.change()?, remove])
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn import_from_code(
+    state: &crate::AppState,
+    code_id: &str,
+    target: Option<&str>,
+) -> Result<String, AppError> {
+    let provider = state
+        .db
+        .get_provider_by_id(code_id, "claude")?
+        .ok_or_else(|| fail("Claude Code provider does not exist"))?;
+    let (id, name, value, previous) = if let Some(id) = target {
+        let (name, mut value, previous) = read_profile(id)?;
+        shared_profile(&provider, &mut value)?;
+        (id.to_owned(), name, value, Some(previous))
+    } else {
+        (
+            uuid::Uuid::new_v4().to_string(),
+            provider.name.clone(),
+            project(&provider)?,
+            None,
+        )
+    };
+    save_profile(state, &id, &name, &value, previous.as_deref())?;
+    Ok(id)
+}
+
+#[cfg(feature = "cli")]
+pub(crate) fn copy_to_code(state: &crate::AppState, app_id: &str) -> Result<String, AppError> {
+    let (name, value, _) = read_profile(app_id)?;
+    if value["inferenceProvider"].as_str() != Some("gateway")
+        || value["inferenceCredentialKind"].as_str() != Some("static")
+        || value.get("inferenceCredentialHelper").is_some()
+        || value.get("inferenceGatewayOidc").is_some()
+        || value.get("inferenceIdpOidc").is_some()
+    {
+        return Err(fail(
+            "Only static direct gateways can be copied to Claude Code",
+        ));
+    }
+    let base = value["inferenceGatewayBaseUrl"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| fail("App provider has no gateway URL"))?;
+    let key = value["inferenceGatewayApiKey"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| fail("App provider has no static credential"))?;
+    // The App credential may use a native protected representation. The copied
+    // provider remains inactive until the user verifies or replaces its key.
+    let field = match value["inferenceGatewayAuthScheme"].as_str() {
+        Some("bearer") => "ANTHROPIC_AUTH_TOKEN",
+        Some("x-api-key") => "ANTHROPIC_API_KEY",
+        _ => return Err(fail("Unsupported App gateway authentication scheme")),
+    };
+    let mut env = json!({"ANTHROPIC_BASE_URL": base});
+    env[field] = json!(key);
+    let mut config = json!({"env": env});
+    if let Some(models) = value["inferenceModels"].as_array() {
+        let options = models.iter().filter_map(|model| {
+            let name = model["name"].as_str()?;
+            let mut option = json!({"model": name, "label": model["labelOverride"].as_str().unwrap_or(name)});
+            if let Some(behaves) = model["behavesAs"].as_str() { option["behavesAs"] = json!(behaves); }
+            Some(option)
+        }).collect::<Vec<_>>();
+        if !options.is_empty() {
+            config["modelPicker"] = json!({"replaceBuiltInOptions": true, "options": options});
+        }
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    let mut provider = Provider::with_id(id.clone(), name, config, None);
+    provider.meta = Some(crate::provider::ProviderMeta {
+        api_key_field: Some(field.to_owned()),
+        ..Default::default()
+    });
+    // Validate the same projection constraints in either direction.
+    project(&provider)?;
+    super::ProviderService::add(state, crate::app_config::AppType::Claude, provider)?;
+    Ok(id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::live::patch::LivePatch;
-    use crate::provider::ProviderMeta;
 
-    fn fixture() -> (tempfile::TempDir, Provider) {
+    #[test]
+    fn follow_projection_leaves_independent_profile_untouched() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("_meta.json"), r#"{"entries":[{"id":"app-a","name":"First"},{"id":"app-b","name":"Second"}],"appliedId":"app-a","other":17}"#).unwrap();
-        std::fs::write(dir.path().join("app-b.json"), r#"{"inferenceProvider":"gateway","inferenceGatewayBaseUrl":"https://old.example.invalid","inferenceGatewayApiKey":"synthetic-old","deploymentDisplayName":"Existing","policy":true,"inferenceModels":[{"name":"claude-opus-synthetic","supports1m":true}]}"#).unwrap();
-        let mut provider = Provider::with_id(
-            "second".into(),
-            "Second".into(),
-            json!({"env":{"ANTHROPIC_BASE_URL":"https://new.example.invalid","ANTHROPIC_AUTH_TOKEN":"synthetic-new"},"modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"claude-opus-synthetic","label":"Synthetic Model"}]}}),
+        let independent = dir.path().join("independent.json");
+        std::fs::write(&independent, r#"{"inferenceGatewayApiKey":"independent"}"#).unwrap();
+        std::fs::write(dir.path().join("_meta.json"), r#"{"entries":[{"id":"independent","name":"Independent"}],"appliedId":"independent","extra":true}"#).unwrap();
+        let mut library = Library::load(dir.path()).unwrap();
+        let provider = Provider::with_id(
+            "code".into(),
+            "Code".into(),
+            json!({"env":{"ANTHROPIC_BASE_URL":"https://example.invalid","ANTHROPIC_AUTH_TOKEN":"synthetic"}, "modelPicker":{"replaceBuiltInOptions":true,"options":[{"model":"claude-opus-test"}]}}),
             None,
         );
-        provider.meta = Some(ProviderMeta {
-            claude_desktop: Some(ClaudeDesktopLink {
-                profile_id: "app-b".into(),
-                share_gateway: false,
-                managed: false,
-            }),
-            ..Default::default()
-        });
-        (dir, provider)
-    }
-
-    #[test]
-    fn native_link_changes_only_selector() {
-        let (dir, provider) = fixture();
-        let prepared = prepare_at(dir.path(), &provider).unwrap().unwrap();
-        assert_eq!(prepared.files.len(), 1);
-        let (file, patch) = &prepared.files[0];
-        let bytes = std::fs::read(&file.path).unwrap();
-        let next: Value =
-            serde_json::from_slice(&patch.apply(&file.path, Some(&bytes)).unwrap()).unwrap();
-        assert_eq!(next["appliedId"], "app-b");
-        assert_eq!(next["other"], 17);
-        assert_eq!(
-            serde_json::from_slice::<Value>(&bytes).unwrap()["entries"],
-            next["entries"]
-        );
-        assert_eq!(std::fs::read(&file.path).unwrap(), bytes);
-    }
-
-    #[test]
-    fn shared_gateway_preserves_native_extra_fields_and_capabilities() {
-        let (dir, mut provider) = fixture();
-        provider
-            .meta
-            .as_mut()
-            .unwrap()
-            .claude_desktop
-            .as_mut()
-            .unwrap()
-            .share_gateway = true;
-        let prepared = prepare_at(dir.path(), &provider).unwrap().unwrap();
+        let prepared = prepare_follow(&mut library, "following", &provider, true).unwrap();
         assert_eq!(prepared.files.len(), 2);
         let (file, patch) = &prepared.files[0];
-        let bytes = std::fs::read(&file.path).unwrap();
-        let next: Value =
-            serde_json::from_slice(&patch.apply(&file.path, Some(&bytes)).unwrap()).unwrap();
-        assert_eq!(
-            next["inferenceGatewayBaseUrl"],
-            "https://new.example.invalid"
-        );
-        assert_eq!(next["inferenceGatewayApiKey"], "synthetic-new");
-        assert_eq!(next["policy"], true);
-        assert_eq!(next["deploymentDisplayName"], "Existing");
-        assert_eq!(next["inferenceModels"][0]["supports1m"], true);
-        assert_eq!(
-            next["inferenceModels"][0]["labelOverride"],
-            "Synthetic Model"
-        );
-    }
-
-    #[test]
-    fn managed_profile_is_created_with_selector_in_one_live_operation() {
-        use crate::live::engine::{lock_app, DeviceStore};
-        use crate::live::patch::{json::JsonPatch, KeyPath};
-        use crate::mode::{operation, state::PendingTarget};
-        let (dir, mut provider) = fixture();
-        provider.meta.as_mut().unwrap().claude_desktop = Some(ClaudeDesktopLink {
-            profile_id: "managed-new".into(),
-            share_gateway: true,
-            managed: true,
-        });
-        let prepared = prepare_at(dir.path(), &provider).unwrap().unwrap();
-        let code = dir.path().join("settings.json");
-        std::fs::write(&code, r#"{"existing":true}"#).unwrap();
-        let patch = JsonPatch {
-            set: vec![(KeyPath::new(&["selected"]), json!("synthetic"))],
-            ..Default::default()
-        };
-        let mut changes = vec![operation::FileChange {
-            file: LiveFile::private(&code),
-            patch: &patch,
-        }];
-        changes.extend(prepared.changes());
-        let store = DeviceStore::at(dir.path().join("device"));
-        let lock = lock_app("claude-desktop-synthetic");
-        operation::run(
-            &store,
-            &lock,
-            "test-switch",
-            &changes,
-            PendingTarget::default(),
-            &|_| Ok(()),
-        )
-        .unwrap();
         let profile: Value =
-            serde_json::from_slice(&std::fs::read(dir.path().join("managed-new.json")).unwrap())
-                .unwrap();
-        let meta: Value =
-            serde_json::from_slice(&std::fs::read(dir.path().join("_meta.json")).unwrap()).unwrap();
-        let settings: Value = serde_json::from_slice(&std::fs::read(code).unwrap()).unwrap();
-        assert_eq!(profile["inferenceGatewayApiKey"], "synthetic-new");
-        assert_eq!(meta["appliedId"], "managed-new");
-        assert_eq!(settings["existing"], true);
-        assert_eq!(settings["selected"], "synthetic");
+            serde_json::from_slice(&patch.apply(&file.path, None).unwrap()).unwrap();
+        assert_eq!(profile["inferenceGatewayApiKey"], "synthetic");
+        assert_eq!(profile["inferenceModels"][0]["name"], "claude-opus-test");
+        assert_eq!(library.active(), Some("following"));
+        assert_eq!(library.meta["extra"], true);
+        assert_eq!(
+            std::fs::read_to_string(independent).unwrap(),
+            r#"{"inferenceGatewayApiKey":"independent"}"#
+        );
     }
 
     #[test]
-    fn changed_native_metadata_rejects_switch_before_code_write() {
-        use crate::live::engine::{lock_app, DeviceStore};
-        use crate::live::patch::{json::JsonPatch, KeyPath};
-        use crate::mode::{operation, state::PendingTarget};
-        let (dir, provider) = fixture();
-        let prepared = prepare_at(dir.path(), &provider).unwrap().unwrap();
-        let code = dir.path().join("settings.json");
-        let before = br#"{"unchanged":true}"#;
-        std::fs::write(&code, before).unwrap();
-        std::fs::write(
-            dir.path().join("_meta.json"),
-            r#"{"entries":[],"appliedId":"external"}"#,
-        )
-        .unwrap();
-        let patch = JsonPatch {
-            set: vec![(KeyPath::new(&["selected"]), json!("synthetic"))],
-            ..Default::default()
-        };
-        let mut changes = vec![operation::FileChange {
-            file: LiveFile::private(&code),
-            patch: &patch,
-        }];
-        changes.extend(prepared.changes());
-        let store = DeviceStore::at(dir.path().join("device"));
-        let lock = lock_app("claude-desktop-synthetic-conflict");
-        assert!(operation::run(
-            &store,
-            &lock,
-            "test-switch",
-            &changes,
-            PendingTarget::default(),
-            &|_| Ok(())
-        )
-        .is_err());
-        assert_eq!(std::fs::read(code).unwrap(), before);
-    }
-
-    #[test]
-    fn invalid_library_and_helper_rejected_without_writes() {
-        let (dir, mut provider) = fixture();
-        provider
-            .meta
-            .as_mut()
-            .unwrap()
-            .claude_desktop
-            .as_mut()
-            .unwrap()
-            .share_gateway = true;
-        let path = dir.path().join("app-b.json");
-        let raw =
-            br#"{"inferenceProvider":"gateway","inferenceCredentialHelper":"/synthetic/helper"}"#;
-        std::fs::write(&path, raw).unwrap();
-        assert!(prepare_at(dir.path(), &provider).is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), raw);
-        provider
-            .meta
-            .as_mut()
-            .unwrap()
-            .claude_desktop
-            .as_mut()
-            .unwrap()
-            .profile_id = "../outside".into();
-        assert!(prepare_at(dir.path(), &provider).is_err());
+    fn unsupported_gateway_cannot_be_followed() {
+        let provider = Provider::with_id(
+            "code".into(),
+            "Code".into(),
+            json!({"env":{"ANTHROPIC_BASE_URL":"https://example.invalid"}}),
+            None,
+        );
+        assert!(project(&provider).is_err());
     }
 }

@@ -21,7 +21,7 @@
 
 CC-Switch CLI · Jace は [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) を独自にメンテナンスする派生版です。元の CLI は [CC Switch](https://github.com/farion1231/cc-switch) に基づいています。上流の CLI 機能を引き継ぎ、データベースの分離と独立した双方向移行ツールを提供します。macOS で Claude Code と Claude Desktop を併用するユーザー向けにプロバイダー選択の連動を追加しました。
 
-プロバイダーを頻繁に切り替えると、Claude Code と Claude Desktop で選択状態がずれることがあります。Jace では Claude のプロバイダーカードを Desktop のネイティブプロファイルに関連付け、各クライアント固有の設定を維持しながら、CLI や TUI から一度の切り替えで両方の選択を変更できます。
+Claude Code と Claude App は異なるゲートウェイ、認証情報、モデルを利用できます。Jace では両方を個別に管理し、App の Code 追従や互換性のあるプロバイダー設定の双方向コピーも選べます。
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,10 @@ flowchart LR
         U3["ネイティブプロファイル選択"] --> U4["Claude Desktop"]
     end
     subgraph Jace["Jace エディション"]
-        J1["関連付け済みプロバイダーカード"] --> J2["Claude Code 設定"]
-        J1 --> J3["Claude Desktop ネイティブ設定"]
+        J1["Claude Code providers"] --> J2["Claude Code settings"]
+        J3["Claude App profiles"] --> J4["Claude App settings"]
+        J1 <-->|Copy settings| J3
+        J1 -. "Optional follow" .-> J4
     end
 ```
 
@@ -50,7 +52,7 @@ cc-switch -a claude provider current
 - 空でない `CC_SWITCH_CONFIG_DIR` が優先されます。App と同じ場所なら変更してください。端末固有の状態と初回書き込みのバックアップは `~/.cc-switch-cli` に残ります。
 - 移行は任意です。別の場所からは `cc-switch config import-app --from "/path/to/cc-switch.db"` を使います。信頼できるローカル DB のみ指定してください。読み取り専用で開き、認証情報と履歴を含む DB 全体を SQLite のバックアップ機能で複製し、コピーを検証・移行します。外部の `settings.json`、スキルファイル、ログイン退避データ、バックアップは移行されません。継続的な同期はありません。
 - 既存の DB や設定は上書きしません。新しい専用ディレクトリで再試行してください。互換性やプロキシ復旧のエラー時はバージョンと App の状態を確認します。利用中の DB 本体だけをコピーしないでください。
-- 切り替え前にプロバイダー、モデル、パス、Desktop の関連付けを確認します。元に戻すには CLI を終了し、App を開いてクライアント設定を確認してください。
+- 切り替え前にプロバイダー、モデル、パス、Claude App の設定を確認します。元に戻すには CLI を終了し、App を開いてクライアント設定を確認してください。
 
 ### 日常の双方向移行
 
@@ -84,25 +86,29 @@ cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
 | 機能 | 上流 CC-Switch CLI | Jace エディション |
 | --- | --- | --- |
 | Claude Code、Codex などの CLI 管理 | 上流の CLI 機能 | 上流から継承 |
-| Claude Desktop の選択（macOS） | アプリ内のネイティブ設定で管理 | 既存プロファイルを Claude のカードに関連付け |
-| 関連付けたプロバイダーの切り替え | Code と Desktop で別々に選択 | CLI または TUI から両方を連動 |
-| ゲートウェイとモデル | クライアントごとの設定 | 対応する直接 Anthropic ゲートウェイと明示的なモデルメニューを共有可能 |
+| Claude App の選択（macOS） | アプリ内のネイティブ設定で管理 | CLI と TUI で個別プロファイルを管理 |
+| プロバイダーの切り替え | Code と App で個別に選択 | 初期状態は独立、App は Code の追従も可能 |
+| ゲートウェイとモデル | クライアントごとに設定 | 互換性のある Anthropic 直接ゲートウェイとモデル設定を双方向にコピー |
 | リリース | 上流の複数プラットフォーム向け配布と更新方法 | SHA256 チェックサムを含む macOS、Linux、Windows 向け配布 |
 
 **Jace** は macOS で Claude Code と Claude Desktop を併用し、頻繁にプロバイダーを切り替えたり、CLI やスクリプトで一元管理したいユーザーに適しています。CLI のみを中心に利用する場合、上流の配布方法を使いたい場合、上流のパッケージマネージャーを使いたい場合は [上流 CLI](https://github.com/SaladDay/cc-switch-cli) を選んでください。GUI を中心に管理する場合は [CC Switch デスクトップ版](https://github.com/farion1231/cc-switch) も利用できます。
 
 ### 追加コマンド
 
-関連付け済みのプロバイダーを切り替える前に Claude Desktop を完全に終了し、切り替え後に再起動してください。
+
+Claude App の設定を変更する前に完全に終了し、変更後に再起動してください。Claude Code のプロバイダー一覧で **D** を押すか、次のコマンドを実行します。
 
 ```sh
-cc-switch -a claude provider desktop list
-cc-switch -a claude provider desktop link <provider-id> <desktop-profile-id>
-cc-switch -a claude provider switch <provider-id>
-cc-switch -a claude provider desktop status
+cc-switch claude-app
+cc-switch claude-app status
+cc-switch claude-app sync-from-code <code-provider-id>
+cc-switch claude-app sync-to-code <app-profile-id>
+cc-switch claude-app follow true
+cc-switch claude-app follow false
 ```
 
-関連付けは Desktop 固有の認証情報、モデル、ポリシーを維持します。`--share-gateway` は両クライアントで利用を許可された静的認証の直接 Anthropic ゲートウェイ向けです。一時的な `cc-switch start claude ...` セッションは Desktop のグローバル選択に影響しません。ローカルプロキシ接管中は関連付け済みプロバイダーのホットスイッチはできません。初回の関連付け前に既存設定をバックアップしてください。旧版の管理ツールがプロバイダーデータを書き換えると関連付け情報が失われる場合があります。[関連付けとゲートウェイ共有、復旧の詳細](docs/claude-desktop-shared.md)。
+追従モードは専用プロファイルを使用し、無効化すると元の App の選択に戻ります。静的認証の互換性のある Anthropic 直接ゲートウェイのみ共有できます。両クライアントの利用が認められていることを確認してください。一時的な `cc-switch start claude ...` は App に影響しません。[Claude App の設定・同期・復旧](docs/claude-desktop-shared.md)。
+
 
 ### Jace のワンコマンドインストールと更新
 

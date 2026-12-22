@@ -163,11 +163,7 @@ fn do_switch(
 
     if cfg!(target_os = "macos")
         && ctx.app.app_type == crate::app_config::AppType::Claude
-        && switched_provider
-            .as_ref()
-            .and_then(|p| p.meta.as_ref())
-            .and_then(|m| m.claude_desktop.as_ref())
-            .is_some()
+        && crate::services::provider::claude_desktop::following().unwrap_or(false)
     {
         ctx.app.push_toast(
             crate::t!(

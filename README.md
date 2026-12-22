@@ -21,7 +21,7 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
 
 CC-Switch CLI · Jace is an independently maintained downstream edition of [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli), which is based on [CC Switch](https://github.com/farion1231/cc-switch). It inherits the upstream terminal workflow with separate storage, a standalone two-way transfer utility and a macOS feature for people who use both Claude Code and the Claude desktop application.
 
-When changing model providers regularly, maintaining a separate selection in Claude Desktop is easy to overlook. Jace links a Claude provider card to a native Claude Desktop profile, so one global provider choice coordinates both clients while preserving their separate configuration requirements. This makes CLI-driven provider management practical for people and automation alike.
+Claude Code and Claude App can use different gateway groups, credentials, and model menus. Jace manages both independently. Claude App can optionally follow the current Code provider, or copy compatible provider settings in either direction while retaining independent selections.
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,10 @@ flowchart LR
         U3["Native profile selection"] --> U4["Claude Desktop"]
     end
     subgraph Jace["Jace edition"]
-        J1["One linked provider card"] --> J2["Claude Code settings"]
-        J1 --> J3["Claude Desktop native profile"]
+        J1["Claude Code providers"] --> J2["Claude Code settings"]
+        J3["Claude App profiles"] --> J4["Claude App settings"]
+        J1 <-->|Copy settings| J3
+        J1 -. "Optional follow" .-> J4
     end
 ```
 
@@ -50,7 +52,7 @@ cc-switch -a claude provider current
 1. Check the destination. A nonblank `CC_SWITCH_CONFIG_DIR` takes precedence. Unset or change it if it points at the App. Device state and first-write backups stay local under `~/.cc-switch-cli`.
 2. Import is optional. For a custom source use `cc-switch config import-app --from "/path/to/cc-switch.db"` instead. Use only trusted local files. SQLite opens the source read-only and snapshots the entire database, including credentials and history. Validation and schema migrations run on the copy. External `settings.json`, skill files, login stashes and backup folders stay behind. There is no ongoing sync.
 3. An existing destination database, settings or legacy config stops the import. Keep that directory and retry with a fresh private directory. For incompatible schemas or pending proxy recovery, check versions and restore App proxy settings first. Never copy just the main file from a live WAL database.
-4. Verify provider selections, models, paths and Desktop links before switching. Device settings may differ from database flags. To revert, quit the CLI, reopen the App and check the clients.
+4. Verify provider selections, models, paths and Claude App profiles before switching. Device settings may differ from database flags. To revert, quit the CLI, reopen the App and check the clients.
 
 ### Repeatable transfers in either direction
 
@@ -84,25 +86,27 @@ Providers (including credentials and endpoints) and prompts match by application
 | Capability | Upstream CC-Switch CLI | Jace edition |
 | --- | --- | --- |
 | Claude Code, Codex and other supported CLI workflows | Upstream CLI capabilities | Inherited from upstream |
-| Claude Desktop provider selection (macOS) | Managed separately in the native app | Link an existing native profile to a Claude provider card |
-| Switching a linked provider | Separate Code and Desktop selections | Global CLI or TUI switch coordinates both clients |
-| Gateway and models | Configure each client in its own format | Optional sharing of a compatible direct Anthropic gateway and explicit model menu, with native profile fields preserved |
+| Claude App provider selection (macOS) | Managed separately in the native app | Independent profile management in the CLI and TUI |
+| Switching providers | Separate Code and App selections | Independent by default, optional continuous Code following |
+| Gateway and models | Configure each client in its own format | Copy compatible direct Anthropic gateway and model settings in either direction |
 | Releases | Upstream platforms, installers and update channels | Independent macOS, Linux and Windows releases with SHA256 checksums |
 
 **Choose Jace** if you use Claude Code and Claude Desktop on macOS, switch providers frequently, or want to manage both through terminal commands and scripts. **Choose the [upstream CLI](https://github.com/SaladDay/cc-switch-cli)** if you mainly use CLI clients, prefer the upstream release/installation workflow, or prefer its package-manager integration. For graphical provider management, [CC Switch desktop](https://github.com/farion1231/cc-switch) is also available.
 
 ### Try the additional commands
 
-After installing the Jace edition, completely quit Claude Desktop before switching a linked provider, then reopen it afterwards.
+Completely quit Claude App before changing its configuration and reopen it afterwards. In the Claude Code provider list, press **D** to open the independent Claude App manager. You can also use:
 
 ```sh
-cc-switch -a claude provider desktop list
-cc-switch -a claude provider desktop link <provider-id> <desktop-profile-id>
-cc-switch -a claude provider switch <provider-id>
-cc-switch -a claude provider desktop status
+cc-switch claude-app
+cc-switch claude-app status
+cc-switch claude-app sync-from-code <code-provider-id>
+cc-switch claude-app sync-to-code <app-profile-id>
+cc-switch claude-app follow true
+cc-switch claude-app follow false
 ```
 
-Profile linking preserves desktop-specific credentials, models and policies. The optional `--share-gateway` mode is for a static direct Anthropic gateway whose provider permits both clients. Temporary `cc-switch start claude ...` sessions remain independent of the global Desktop selection. A linked provider cannot be hot-switched through local proxy takeover. See [Claude Desktop linking, shared gateways, safety and recovery](docs/claude-desktop-shared.md) for detailed commands and limitations. Back up existing configuration before linking; older unmodified managers may discard the additional link metadata when rewriting providers.
+Follow mode uses a dedicated native profile and restores the previous App selection when disabled. Only compatible direct Anthropic gateways with static authentication can be projected. Confirm that the provider permits both clients. Temporary `cc-switch start claude ...` sessions leave App unchanged. See [Claude App configuration, synchronization and recovery](docs/claude-desktop-shared.md).
 
 ### One-command installation and updating
 
@@ -128,7 +132,7 @@ cc-switch update
 
 The built-in updater uses Jace releases and verifies the selected artifact. `cc-switch update --check` checks for updates, and `cc-switch update --version jace-<full-commit-SHA>` selects a specific Jace release. Re-running the original installation command also works. Linux defaults to musl; set `CC_SWITCH_LINUX_LIBC=glibc` when required by your environment. The version output includes `(Jace fork)` and the TUI title is `cc-switch · Jace`.
 
-The desktop-link extension is available on macOS; Windows and Linux provide inherited CLI functionality and Jace version identification and updates. Homebrew currently provides the upstream package; Jace uses the installer and native updater above. View [all Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
+Claude App management is available on macOS; Windows and Linux provide inherited CLI functionality and Jace version identification and updates. Homebrew currently provides the upstream package; Jace uses the installer and native updater above. View [all Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
 
 ### How the fork stays current
 

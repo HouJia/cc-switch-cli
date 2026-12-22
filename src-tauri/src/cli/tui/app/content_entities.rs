@@ -256,6 +256,13 @@ impl App {
         }
 
         match intent {
+            Intent::ClaudeApp => {
+                if cfg!(target_os = "macos") && self.app_type == AppType::Claude {
+                    Action::OpenClaudeApp
+                } else {
+                    Action::None
+                }
+            }
             Intent::Primary => {
                 if data.providers.rows.is_empty() {
                     return Action::ProviderImportLiveConfig;

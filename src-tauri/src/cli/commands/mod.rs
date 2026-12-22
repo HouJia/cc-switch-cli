@@ -1,5 +1,6 @@
 pub(crate) mod app_targets;
 pub mod auth;
+pub mod claude_app;
 pub mod completions;
 pub mod config;
 mod config_common;

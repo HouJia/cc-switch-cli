@@ -45,6 +45,11 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// Manage Claude App independently, or follow Claude Code (macOS)
+    ClaudeApp {
+        #[command(subcommand)]
+        command: Option<commands::claude_app::DesktopProviderCommand>,
+    },
     /// Manage ChatGPT Codex OAuth accounts
     #[command(subcommand)]
     Auth(commands::auth::AuthCommand),

@@ -2301,6 +2301,7 @@ fn cache_invalidation_for_action(action: &Action) -> CacheInvalidation {
         } => CacheInvalidation::CurrentAppDataChanged,
 
         Action::ReloadData
+        | Action::OpenClaudeApp
         | Action::SetVisibleAppsMode { .. }
         | Action::SetVisibleApps { .. }
         | Action::ConfirmVisibleAppsAutoDetection { .. }

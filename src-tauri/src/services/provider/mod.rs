@@ -2626,15 +2626,10 @@ impl ProviderService {
         if cfg!(target_os = "macos")
             && app_type == AppType::Claude
             && ownership.takeover_active
-            && provider
-                .meta
-                .as_ref()
-                .and_then(|m| m.claude_desktop.as_ref())
-                .is_some()
+            && claude_desktop::following()?
         {
             return Err(AppError::Message(
-                "Turn off the local Claude proxy before editing a linked Claude Desktop gateway"
-                    .into(),
+                "Turn off the local Claude proxy while Claude App follows Claude Code".into(),
             ));
         }
 
@@ -3452,7 +3447,7 @@ impl ProviderService {
             return pi::enable(state, provider_id).map(|_| ());
         }
         if !app_type.is_additive_mode() {
-            let target_provider = state
+            state
                 .db
                 .get_provider_by_id(provider_id, app_type.as_str())?
                 .ok_or_else(|| {
@@ -3471,13 +3466,12 @@ impl ProviderService {
             if should_hot_switch {
                 if cfg!(target_os = "macos")
                     && app_type == AppType::Claude
-                    && target_provider
-                        .meta
-                        .as_ref()
-                        .and_then(|m| m.claude_desktop.as_ref())
-                        .is_some()
+                    && claude_desktop::following()?
                 {
-                    return Err(AppError::Message("Turn off the local Claude proxy before switching a linked Claude Desktop provider".into()));
+                    return Err(AppError::Message(
+                        "Turn off the local Claude proxy while Claude App follows Claude Code"
+                            .into(),
+                    ));
                 }
                 futures::executor::block_on(
                     state

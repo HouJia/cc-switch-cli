@@ -19,7 +19,7 @@
 
 CC-Switch CLI · Jace 是 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 的独立维护版本，继承自 [CC Switch](https://github.com/farion1231/cc-switch) 生态。它保留上游的终端管理能力，默认分库并提供独立的双向迁移工具，在 macOS 上还支持 Claude Code 和 Claude Desktop 联动。
 
-频繁切换模型供应商时，Claude Code 和 Claude Desktop 分别选择供应商容易出现当前选择不一致。Jace 将 Claude 供应商卡片与 Claude Desktop 原生配置绑定，一次全局切换即可协调两个客户端，同时保留它们各自的配置需求，便于人和 AI 通过终端统一管理。
+Claude Code 和 Claude App 可使用不同的网关分组、凭据和模型菜单。Jace 支持分别管理两个客户端，App 也可开启跟随 Code，或双向复制兼容的供应商配置并独立维护。
 
 ```mermaid
 flowchart LR
@@ -28,8 +28,10 @@ flowchart LR
         U3["App 原生配置选择"] --> U4["Claude Desktop"]
     end
     subgraph Jace["Jace 修订版"]
-        J1["一张绑定的供应商卡片"] --> J2["Claude Code 配置"]
-        J1 --> J3["Claude Desktop 原生配置"]
+        J1["Claude Code providers"] --> J2["Claude Code settings"]
+        J3["Claude App profiles"] --> J4["Claude App settings"]
+        J1 <-->|Copy settings| J3
+        J1 -. "Optional follow" .-> J4
     end
 ```
 
@@ -48,7 +50,7 @@ cc-switch -a claude provider current
 - 第一步只查看目标路径。非空的 `CC_SWITCH_CONFIG_DIR` 优先，指向 App 目录时请先取消或更改。设备本地状态与首次写入备份保留在 `~/.cc-switch-cli`。
 - 第二步可跳过。自定义来源请改用 `cc-switch config import-app --from "/path/to/cc-switch.db"`。只导入可信的本机数据库。CLI 以只读方式打开来源，通过 SQLite 备份接口复制包含凭据、历史记录在内的整库，在副本上检查和迁移结构。不会导入外部的 `settings.json`、技能文件、登录暂存或备份目录，不会建立持续同步。
 - 如果已有目标数据库、设置或遗留配置，导入会停止。请保留现有目录，指定全新的私有目录重试。遇到不兼容的数据库版本或代理残留，先检查版本和 App 的代理恢复状态。不要只复制可能仍有未合并日志的数据库主文件。
-- 最后核对实际启用的供应商、模型、目录和桌面绑定，再开始切换。设备设置里的选择可能与库内标记不同。若要回退，退出 CLI 后重新打开原 App 并核对客户端配置。
+- 最后核对实际启用的供应商、模型、目录和Claude App 配置，再开始切换。设备设置里的选择可能与库内标记不同。若要回退，退出 CLI 后重新打开原 App 并核对客户端配置。
 
 ### 日常双向迁移
 
@@ -82,25 +84,27 @@ cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
 | 能力 | 上游 CC-Switch CLI | Jace 修订版 |
 | --- | --- | --- |
 | Claude Code、Codex 等原生 CLI 管理 | 上游 CLI 能力 | 继承上游 |
-| Claude Desktop 供应商选择（macOS） | 通过 App 原生配置独立管理 | 可将现有 App 配置绑定到 Claude 供应商卡片 |
-| 切换已绑定的供应商 | Code、Desktop 分别选择 | CLI 或 TUI 全局切换联动两端 |
-| 网关和模型配置 | 各客户端按自身格式配置 | 可选择共享兼容的 Anthropic 直连网关和明确的模型菜单，保留原生配置字段 |
+| Claude App 供应商选择（macOS） | 通过 App 原生配置独立管理 | CLI 和 TUI 独立配置管理 |
+| 切换供应商 | Code、App 分别选择 | 默认各自切换，App 可开启持续跟随 Code |
+| 网关和模型配置 | 各客户端按自身格式配置 | 双向复制兼容的 Anthropic 直连网关及模型配置 |
 | 发行与更新 | 上游多平台发行、安装器及更新渠道 | 独立的 macOS、Linux、Windows 发行物，附 SHA256 校验清单 |
 
 **适合选择 Jace 的用户**：在 macOS 同时使用 Claude Code 和 Claude Desktop、经常切换模型供应商，或希望 AI 和脚本统一管理两端。**适合选择[上游 CLI](https://github.com/SaladDay/cc-switch-cli) 的用户**：主要使用 CLI 客户端、偏好上游发行安装方式，或偏好上游包管理渠道。偏好图形化管理的用户也可选择 [CC Switch 桌面版](https://github.com/farion1231/cc-switch)。
 
 ### 试用 Jace 扩展命令
 
-安装 Jace 版本后，切换已绑定的供应商前完全退出 Claude Desktop，切换后重新打开。
+修改 Claude App 配置前完全退出 App，修改后重新打开。Claude Code 供应商列表中按 **D** 打开独立 App 管理器，也可直接执行：
 
 ```sh
-cc-switch -a claude provider desktop list
-cc-switch -a claude provider desktop link <provider-id> <desktop-profile-id>
-cc-switch -a claude provider switch <provider-id>
-cc-switch -a claude provider desktop status
+cc-switch claude-app
+cc-switch claude-app status
+cc-switch claude-app sync-from-code <code-provider-id>
+cc-switch claude-app sync-to-code <app-profile-id>
+cc-switch claude-app follow true
+cc-switch claude-app follow false
 ```
 
-绑定保留 App 独有的凭据、模型和策略；`--share-gateway` 模式仅适用于供应商允许两端使用的静态 Anthropic 直连网关。`cc-switch start claude ...` 临时会话独立于 App 的全局选择，已绑定供应商不支持本地代理接管时热切换。首次绑定前备份已有配置，旧版管理器改写供应商记录时可能丢失扩展绑定字段。详见 [Claude Desktop 绑定、共享网关与回退说明](docs/claude-desktop-shared.md)。
+跟随模式使用专属原生配置，关闭后恢复原 App 选择。只有兼容的静态 Anthropic 直连网关可共用，需确认供应商允许两种客户端。`cc-switch start claude ...` 临时会话不改变 App。详见 [Claude App 独立管理、同步与回退](docs/claude-desktop-shared.md)。
 
 ### 一键安装和更新 Jace
 
@@ -126,7 +130,7 @@ cc-switch update
 
 `cc-switch update --check` 检查更新，`cc-switch update --version jace-<完整提交 SHA>` 安装指定的 Jace 发行。也可重复执行首次一键安装命令。Linux 默认 musl，明确需要时可设置 `CC_SWITCH_LINUX_LIBC=glibc`。版本输出包含 `(Jace fork)`，TUI 左上角显示 `cc-switch · Jace`。
 
-Claude Desktop 双端绑定仅适用于 macOS；Windows、Linux 继承上游 CLI 功能并提供 Jace 标识和更新。Homebrew 目前提供上游包，Jace 使用上述一键安装与原生更新。[查看全部 Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)。
+Claude App 管理仅适用于 macOS；Windows、Linux 继承上游 CLI 功能并提供 Jace 标识和更新。Homebrew 目前提供上游包，Jace 使用上述一键安装与原生更新。[查看全部 Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)。
 
 ### 如何追踪上游？
 

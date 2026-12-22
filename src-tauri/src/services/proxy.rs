@@ -2914,6 +2914,13 @@ impl ProxyService {
         options: EnableTakeoverOptions,
     ) -> Result<(), String> {
         let _switch_guard = self.switch_locks.lock_for_app(app_type.as_str()).await;
+        if *app_type == AppType::Claude
+            && super::provider::claude_desktop::following().map_err(|e| e.to_string())?
+        {
+            return Err(
+                "Disable Claude App follow mode before enabling Claude Code proxy takeover".into(),
+            );
+        }
         self.validate_app_proxy_activation(app_type, fallback_provider_id)
             .await?;
 
