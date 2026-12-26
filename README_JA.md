@@ -136,7 +136,7 @@ cc-switch update
 
 ### 上流との同期
 
-`main` は SaladDay の上流を追跡し、デフォルトブランチの `hubery/main` は Jace の変更を保持します。[GitHub Actions](.github/workflows/fork-sync.yml) は毎日上流を確認し、マージ候補の macOS 専用テスト、上流の Linux 単体テストとビルドに成功した場合に `jace-<コミット SHA>` のリリースを公開します。テストの失敗や競合時は前回のリリースを利用できます。
+`main` は SaladDay の上流を追跡し、デフォルトブランチの `jace/main` は Jace の変更を保持します。[GitHub Actions](.github/workflows/fork-sync.yml) は毎日上流を確認し、マージ候補の macOS 専用テスト、上流の Linux 単体テストとビルドに成功した場合に `jace-<コミット SHA>` のリリースを公開します。テストの失敗や競合時は前回のリリースを利用できます。
 
 以下の機能紹介、スクリーンショットとその他の機能説明は SaladDay の文書を引き継いでいます。[SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) と [farion1231/cc-switch](https://github.com/farion1231/cc-switch) のメンテナーに感謝します。[上流の変更履歴](CHANGELOG.md)。
 
@@ -302,7 +302,7 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ## 📥 インストールの参考
 
-上流版のインストール方法は [SaladDay のドキュメント](https://github.com/SaladDay/cc-switch-cli) を参照してください。Jace をソースからビルドする場合は `git clone --branch hubery/main https://github.com/HouJia/cc-switch-cli.git` の後、`src-tauri/` で `cargo build --release` を実行します。
+上流版のインストール方法は [SaladDay のドキュメント](https://github.com/SaladDay/cc-switch-cli) を参照してください。Jace をソースからビルドする場合は `git clone --branch jace/main https://github.com/HouJia/cc-switch-cli.git` の後、`src-tauri/` で `cargo build --release` を実行します。
 
 ---
 

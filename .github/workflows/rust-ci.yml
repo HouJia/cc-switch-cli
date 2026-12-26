@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - "hubery/**"
+      - "jace/**"
     paths:
       - "src-tauri/**"
       - ".github/workflows/rust-ci.yml"

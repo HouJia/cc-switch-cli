@@ -136,7 +136,7 @@ Claude App management is available on macOS; Windows and Linux provide inherited
 
 ### How the fork stays current
 
-`main` tracks SaladDay's upstream branch. `hubery/main` contains the Jace changes and is the default branch of this repository. [GitHub Actions](.github/workflows/fork-sync.yml) checks upstream daily, merges its updates into a candidate, validates macOS-specific behavior and the upstream Linux unit tests, then publishes a `jace-<commit SHA>` release with the tested binary and its manifest. Failed tests or merge conflicts leave the previous release available.
+`main` tracks SaladDay's upstream branch. `jace/main` contains the Jace changes and is the default branch of this repository. [GitHub Actions](.github/workflows/fork-sync.yml) checks upstream daily, merges its updates into a candidate, validates macOS-specific behavior and the upstream Linux unit tests, then publishes a `jace-<commit SHA>` release with the tested binary and its manifest. Failed tests or merge conflicts leave the previous release available.
 
 The remaining features, screenshots and other documentation below are inherited from SaladDay's project. Credits: [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) and [farion1231/cc-switch](https://github.com/farion1231/cc-switch). See the [upstream changelog](CHANGELOG.md).
 
@@ -301,7 +301,7 @@ See the "Features" section for full command list.
 
 ## 📥 Installation reference
 
-For the original SaladDay edition, see its own [installation documentation](https://github.com/SaladDay/cc-switch-cli#-installation). Jace source builds use `git clone --branch hubery/main https://github.com/HouJia/cc-switch-cli.git`, then `cargo build --release` from `src-tauri/`.
+For the original SaladDay edition, see its own [installation documentation](https://github.com/SaladDay/cc-switch-cli#-installation). Jace source builds use `git clone --branch jace/main https://github.com/HouJia/cc-switch-cli.git`, then `cargo build --release` from `src-tauri/`.
 
 ---
 

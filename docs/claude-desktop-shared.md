@@ -42,4 +42,4 @@ The existing `cc-switch -a claude provider desktop` command group exposes the sa
 
 ## Release and recovery
 
-The `hubery/main` branch contains the independently maintained Jace edition. The release workflow runs the native library and CLI integration tests on macOS and the upstream suites on their supported platforms before publishing checksummed artifacts. Use the normal Jace update command after the release is available.
+The `jace/main` branch contains the independently maintained Jace edition. The release workflow runs the native library and CLI integration tests on macOS and the upstream suites on their supported platforms before publishing checksummed artifacts. Use the normal Jace update command after the release is available.

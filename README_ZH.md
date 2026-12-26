@@ -134,7 +134,7 @@ Claude App 管理仅适用于 macOS；Windows、Linux 继承上游 CLI 功能并
 
 ### 如何追踪上游？
 
-本仓库 `main` 跟踪 SaladDay 上游，默认分支 `hubery/main` 维护 Jace 扩展。[GitHub Actions](.github/workflows/fork-sync.yml) 每日检查上游，合并候选更新，运行 macOS 专项和上游 Linux 完整单元测试，通过后发布 `jace-<完整提交 SHA>` 标签对应的二进制及校验清单。合并冲突或测试失败时，上一版发行物继续可用。
+本仓库 `main` 跟踪 SaladDay 上游，默认分支 `jace/main` 维护 Jace 扩展。[GitHub Actions](.github/workflows/fork-sync.yml) 每日检查上游，合并候选更新，运行 macOS 专项和上游 Linux 完整单元测试，通过后发布 `jace-<完整提交 SHA>` 标签对应的二进制及校验清单。合并冲突或测试失败时，上一版发行物继续可用。
 
 下方功能说明、截图及其他功能说明沿用 SaladDay 项目文档。感谢 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 和 [farion1231/cc-switch](https://github.com/farion1231/cc-switch) 的维护者。[上游更新日志](CHANGELOG.md)。
 
@@ -301,7 +301,7 @@ cc-switch --app pi provider list        # 管理 Pi 供应商
 
 ## 📥 安装参考
 
-原版安装渠道请访问 [SaladDay 上游安装文档](https://github.com/SaladDay/cc-switch-cli/blob/main/README_ZH.md#-安装)。如需构建 Jace 源码，执行 `git clone --branch hubery/main https://github.com/HouJia/cc-switch-cli.git`，进入 `src-tauri/` 后运行 `cargo build --release`。
+原版安装渠道请访问 [SaladDay 上游安装文档](https://github.com/SaladDay/cc-switch-cli/blob/main/README_ZH.md#-安装)。如需构建 Jace 源码，执行 `git clone --branch jace/main https://github.com/HouJia/cc-switch-cli.git`，进入 `src-tauri/` 后运行 `cargo build --release`。
 
 ---
 

@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   windows-install-ps1:
-    if: github.repository != 'HouJia/cc-switch-cli' || !startsWith(github.ref, 'refs/heads/hubery/')
+    if: github.repository != 'HouJia/cc-switch-cli' || !startsWith(github.ref, 'refs/heads/jace/')
     name: install.ps1 (${{ matrix.shell }})
     strategy:
       fail-fast: false
@@ -268,7 +268,7 @@ jobs:
           Assert ((Get-FileHash (Join-Path $readmeDir 'cc-switch.exe')).Hash -eq $hash) 'README command installed the latest release'
 
   jace-windows-install:
-    if: github.repository == 'HouJia/cc-switch-cli' && startsWith(github.ref, 'refs/heads/hubery/')
+    if: github.repository == 'HouJia/cc-switch-cli' && startsWith(github.ref, 'refs/heads/jace/')
     runs-on: windows-2022
     steps:
       - name: Verify latest published Jace installer and update

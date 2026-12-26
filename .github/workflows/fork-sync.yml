@@ -5,7 +5,7 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
   push:
-    branches: [hubery/main]
+    branches: [jace/main]
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   mirror:
-    if: github.repository == 'HouJia/cc-switch-cli' && github.ref == 'refs/heads/hubery/main'
+    if: github.repository == 'HouJia/cc-switch-cli' && github.ref == 'refs/heads/jace/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: hubery/main
+          ref: jace/main
           fetch-depth: 0
           persist-credentials: false
       - id: prepare
@@ -342,7 +342,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: hubery/main
+          ref: jace/main
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
@@ -362,9 +362,9 @@ jobs:
         run: |
           set -euo pipefail
           for sha in "$BASE" "$CANDIDATE" "$UPSTREAM"; do [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; done
-          git fetch --no-tags origin main:refs/remotes/origin/main hubery/main:refs/remotes/origin/hubery/main
+          git fetch --no-tags origin main:refs/remotes/origin/main jace/main:refs/remotes/origin/jace/main
           test "$(git rev-parse origin/main)" = "$UPSTREAM"
-          test "$(git rev-parse origin/hubery/main)" = "$BASE"
+          test "$(git rev-parse origin/jace/main)" = "$BASE"
           payload="$RUNNER_TEMP/ccs-fork-payload"
           if [[ "$CANDIDATE" != "$BASE" ]]; then
             git bundle verify "$payload/candidate.bundle"
@@ -396,7 +396,7 @@ jobs:
           assets+=(checksums.txt)
           release_files=()
           for asset in "${assets[@]}"; do release_files+=("$payload/$asset"); done
-          git push origin "$CANDIDATE:refs/heads/hubery/main"
+          git push origin "$CANDIDATE:refs/heads/jace/main"
           tag="jace-$CANDIDATE"
           observed=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
           if [[ -z "$observed" ]]; then

@@ -2303,3 +2303,7 @@ Complete migration from Tauri GUI application to standalone CLI tool. This is a 
 
 - Basic provider management
 - Claude Code integration
+
+## 2026-12-26
+
+- 将个人分支和自动化工作流的引用统一为 jace 命名空间。
