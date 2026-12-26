@@ -71,7 +71,7 @@ jobs:
           candidate=$(git rev-parse HEAD)
           tag="jace-$candidate"
           needed=true
-          if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64", "install.sh", "install.ps1", "checksums.txt", "cc-switch-cli-darwin-arm64.tar.gz", "cc-switch-cli-darwin-x64.tar.gz", "cc-switch-cli-windows-x64.zip", "cc-switch-cli-linux-x64-musl.tar.gz", "cc-switch-cli-linux-x64.tar.gz", "cc-switch-cli-linux-arm64-musl.tar.gz", "cc-switch-cli-linux-arm64.tar.gz"]))) | .isDraft' | grep -qx false; then
+          if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64", "install.sh", "install.ps1", "checksums.txt", "cc-switch-cli-darwin-arm64.tar.gz", "cc-switch-cli-windows-x64.zip", "cc-switch-cli-linux-x64-musl.tar.gz", "cc-switch-cli-linux-x64.tar.gz", "cc-switch-cli-linux-arm64-musl.tar.gz", "cc-switch-cli-linux-arm64.tar.gz"]))) | .isDraft' | grep -qx false; then
             needed=false
           fi
           toolchain=$(awk -F '"' '/^channel / {print $2; exit}' src-tauri/rust-toolchain.toml)
@@ -154,11 +154,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            platform: darwin-x64
-            target: x86_64-apple-darwin
-            binary: cc-switch
-            cross: false
           - os: windows-2022
             platform: windows-x64
             target: x86_64-pc-windows-msvc
@@ -392,7 +387,7 @@ jobs:
           git show "$CANDIDATE:install.sh" | cmp - "$payload/install.sh"
           git show "$CANDIDATE:install.ps1" | cmp - "$payload/install.ps1"
           assets=(cc-switch-darwin-arm64 release-manifest.json install.sh install.ps1
-                  cc-switch-cli-darwin-arm64.tar.gz cc-switch-cli-darwin-x64.tar.gz
+                  cc-switch-cli-darwin-arm64.tar.gz
                   cc-switch-cli-windows-x64.zip cc-switch-cli-linux-x64-musl.tar.gz
                   cc-switch-cli-linux-x64.tar.gz cc-switch-cli-linux-arm64-musl.tar.gz
                   cc-switch-cli-linux-arm64.tar.gz)
