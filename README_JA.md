@@ -2,10 +2,15 @@
 
 ## CC-Switch CLI · Jace
 
-**対話型 TUI またはスクリプトで利用できる CLI から、Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw、Pi を一元管理できます。**
-
 [![バージョン](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 [![対応プラットフォーム](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+
+**上流プロジェクト**
+
+**対話型 TUI またはスクリプトで利用できる CLI から、Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw、Pi を一元管理できます。**
+
+[![バージョン](https://img.shields.io/badge/version-5.13.1-blue.svg)](https://github.com/saladday/cc-switch-cli/releases)
+[![対応プラットフォーム](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/saladday/cc-switch-cli/releases)
 [![Rust 製](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![ライセンス](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 

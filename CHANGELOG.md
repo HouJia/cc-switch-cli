@@ -1,11 +1,8 @@
 # Changelog
 
-All notable changes to CC Switch CLI will be documented in this file.
+## Jace — 2026-12-26
 
-**Note:** This is a CLI fork of the original [CC-Switch](https://github.com/farion1231/cc-switch) project, maintained by [saladday](https://github.com/saladday).
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- 将个人分支和自动化工作流的引用统一为 jace 命名空间。
 
 ## Jace — 2026-12-20
 
@@ -21,6 +18,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Default to a separate `~/.cc-switch-cli` store. Existing nonblank directory overrides still take precedence.
 - Before first launch, optionally run `cc-switch config import-app` to copy a trusted App database. The command validates a staged SQLite backup and refuses to overwrite existing CLI data.
+
+## Upstream CC Switch CLI
+
+All notable changes to CC Switch CLI will be documented in this file.
+
+**Note:** This is a CLI fork of the original [CC-Switch](https://github.com/farion1231/cc-switch) project, maintained by [saladday](https://github.com/saladday).
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [5.13.1] - 2026-12-28
+
+### Fixed
+
+- Turning on **proxy takeover or automatic failover** preserves saved provider credentials. Codex failover uses the credentials of the selected provider. [#646](https://github.com/SaladDay/cc-switch-cli/pull/646)
+- Saving CLI preferences preserves **shared desktop settings**, including nested sync options. The CLI leaves malformed settings files untouched. [#647](https://github.com/SaladDay/cc-switch-cli/pull/647)
+- **WebDAV and S3 uploads** stop before writing plaintext if local or remote encryption is enabled. They also stop if the CLI cannot validate the remote manifest. [#648](https://github.com/SaladDay/cc-switch-cli/pull/648)
+- **MCP operations** now use the selected configuration paths for Claude Code, Gemini CLI and OpenCode. New Claude profiles no longer inherit a copy of your personal settings. OpenCode also removes providers from the selected file. [#648](https://github.com/SaladDay/cc-switch-cli/pull/648)
 
 ## [5.13.0] - 2026-12-10
 
@@ -2303,7 +2318,3 @@ Complete migration from Tauri GUI application to standalone CLI tool. This is a 
 
 - Basic provider management
 - Claude Code integration
-
-## 2026-12-26
-
-- 将个人分支和自动化工作流的引用统一为 jace 命名空间。
