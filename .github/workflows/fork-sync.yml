@@ -67,7 +67,7 @@ jobs:
   build:
     needs: mirror
     if: needs.mirror.outputs.needed == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     outputs:
       base: ${{ steps.prepare.outputs.base }}
       candidate: ${{ steps.prepare.outputs.candidate }}
@@ -430,7 +430,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04, windows-2022]
+        os: [macos-26, ubuntu-22.04, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Install published Jace release and check native update (macOS/Linux)
