@@ -3,7 +3,7 @@
 ## CC-Switch CLI · Jace
 
 [![バージョン](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
-[![対応プラットフォーム](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![対応プラットフォーム](https://img.shields.io/badge/Jace%20binary-Apple%20Silicon%20%7C%20Linux-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 
 **上流プロジェクト**
 
@@ -94,7 +94,7 @@ cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
 | Claude App の選択（macOS） | アプリ内のネイティブ設定で管理 | CLI と TUI で個別プロファイルを管理 |
 | プロバイダーの切り替え | Code と App で個別に選択 | 初期状態は独立、App は Code の追従も可能 |
 | ゲートウェイとモデル | クライアントごとに設定 | 互換性のある Anthropic 直接ゲートウェイとモデル設定を双方向にコピー |
-| リリース | 上流の複数プラットフォーム向け配布と更新方法 | SHA256 チェックサムを含む macOS、Linux、Windows 向け配布 |
+| リリース | 上流の複数プラットフォーム向け配布と更新方法 | SHA256 チェックサムを含む macOS（Apple Silicon）、Linux 向け配布 |
 
 **Jace** は macOS で Claude Code と Claude Desktop を併用し、頻繁にプロバイダーを切り替えたり、CLI やスクリプトで一元管理したいユーザーに適しています。CLI のみを中心に利用する場合、上流の配布方法を使いたい場合、上流のパッケージマネージャーを使いたい場合は [上流 CLI](https://github.com/SaladDay/cc-switch-cli) を選んでください。GUI を中心に管理する場合は [CC Switch デスクトップ版](https://github.com/farion1231/cc-switch) も利用できます。
 
@@ -117,19 +117,13 @@ cc-switch claude-app follow false
 
 ### Jace のワンコマンドインストールと更新
 
-**macOS（Apple Silicon / Intel）、Linux（x64 / ARM64）：**
+**macOS（Apple Silicon）、Linux（x64 / ARM64）：**
 
 ```sh
 curl -fsSL https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.sh | bash
 ```
 
-**Windows（x64、PowerShell）：**
-
-```powershell
-irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
-```
-
-インストーラーはプラットフォームを検出し、Jace の対応するリリースをダウンロードして SHA256 とバージョンマーカーを検証します。インストール先はユーザーの `~/.local/bin`（macOS/Linux）、`%LOCALAPPDATA%/cc-switch`（Windows）です。既存バイナリの上書き前には確認を行います。必要に応じてシェルの PATH を設定します。現在のシェルでコマンドが見つからない場合は、新しいターミナルを開いてください。
+インストーラーはプラットフォームを検出し、Jace の対応するリリースをダウンロードして SHA256 とバージョンマーカーを検証します。インストール先はユーザーの `~/.local/bin`です。既存バイナリの上書き前には確認を行います。必要に応じてシェルの PATH を設定します。現在のシェルでコマンドが見つからない場合は、新しいターミナルを開いてください。
 
 **インストール後の更新:**
 

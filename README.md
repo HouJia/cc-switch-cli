@@ -3,7 +3,7 @@
 ## CC-Switch CLI · Jace
 
 [![Version](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![Platform](https://img.shields.io/badge/Jace%20binary-Apple%20Silicon%20%7C%20Linux-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 
 **Upstream project**
 
@@ -94,7 +94,7 @@ Providers (including credentials and endpoints) and prompts match by application
 | Claude App provider selection (macOS) | Managed separately in the native app | Independent profile management in the CLI and TUI |
 | Switching providers | Separate Code and App selections | Independent by default, optional continuous Code following |
 | Gateway and models | Configure each client in its own format | Copy compatible direct Anthropic gateway and model settings in either direction |
-| Releases | Upstream platforms, installers and update channels | Independent macOS, Linux and Windows releases with SHA256 checksums |
+| Releases | Upstream platforms, installers and update channels | Independent Apple Silicon and Linux releases with SHA256 checksums |
 
 **Choose Jace** if you use Claude Code and Claude Desktop on macOS, switch providers frequently, or want to manage both through terminal commands and scripts. **Choose the [upstream CLI](https://github.com/SaladDay/cc-switch-cli)** if you mainly use CLI clients, prefer the upstream release/installation workflow, or prefer its package-manager integration. For graphical provider management, [CC Switch desktop](https://github.com/farion1231/cc-switch) is also available.
 
@@ -115,19 +115,13 @@ Follow mode uses a dedicated native profile and restores the previous App select
 
 ### One-command installation and updating
 
-**macOS (Apple Silicon / Intel) and Linux (x64 / ARM64):**
+**macOS (Apple Silicon) and Linux (x64 / ARM64):**
 
 ```sh
 curl -fsSL https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.sh | bash
 ```
 
-**Windows (x64, PowerShell):**
-
-```powershell
-irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
-```
-
-The installer selects the platform, downloads the matching Jace release, verifies SHA256 and the Jace build marker, and installs `cc-switch` in your user directory (`~/.local/bin` on macOS/Linux, `%LOCALAPPDATA%/cc-switch` on Windows). An existing binary is protected by the installer confirmation. The installer adds the user directory to supported shell profiles when needed; open a new terminal if the current shell cannot find the executable.
+The installer selects the platform, downloads the matching Jace release, verifies SHA256 and the Jace build marker, and installs `cc-switch` in your user directory (`~/.local/bin`). An existing binary is protected by the installer confirmation. The installer adds the user directory to supported shell profiles when needed; open a new terminal if the current shell cannot find the executable.
 
 **Upgrade after installation:**
 
@@ -137,7 +131,7 @@ cc-switch update
 
 The built-in updater uses Jace releases and verifies the selected artifact. `cc-switch update --check` checks for updates, and `cc-switch update --version jace-<full-commit-SHA>` selects a specific Jace release. Re-running the original installation command also works. Linux defaults to musl; set `CC_SWITCH_LINUX_LIBC=glibc` when required by your environment. The version output includes `(Jace fork)` and the TUI title is `cc-switch · Jace`.
 
-Claude App management is available on macOS; Windows and Linux provide inherited CLI functionality and Jace version identification and updates. Homebrew currently provides the upstream package; Jace uses the installer and native updater above. View [all Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
+Claude App management is available on macOS; Linux provides inherited CLI functionality and Jace version identification and updates. Homebrew currently provides the upstream package; Jace uses the installer and native updater above. View [all Jace releases](https://github.com/HouJia/cc-switch-cli/releases).
 
 ### How the fork stays current
 

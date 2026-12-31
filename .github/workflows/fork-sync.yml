@@ -56,7 +56,7 @@ jobs:
           needed=true
           if git merge-base --is-ancestor "$UPSTREAM" "$base"; then
             tag="jace-$base"
-            if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64", "install.sh", "install.ps1", "checksums.txt", "cc-switch-cli-darwin-arm64.tar.gz", "cc-switch-cli-windows-x64.zip", "cc-switch-cli-linux-x64-musl.tar.gz", "cc-switch-cli-linux-x64.tar.gz", "cc-switch-cli-linux-arm64-musl.tar.gz", "cc-switch-cli-linux-arm64.tar.gz"]))) | .isDraft' | grep -qx false; then
+            if gh release view "$tag" --json isDraft,assets --jq 'select(.isDraft == false and ([.assets[].name] | contains(["release-manifest.json", "cc-switch-darwin-arm64", "install.sh", "checksums.txt", "cc-switch-cli-darwin-arm64.tar.gz", "cc-switch-cli-linux-x64-musl.tar.gz", "cc-switch-cli-linux-x64.tar.gz", "cc-switch-cli-linux-arm64-musl.tar.gz", "cc-switch-cli-linux-arm64.tar.gz"]))) | .isDraft' | grep -qx false; then
               needed=false
             fi
           else
@@ -135,7 +135,7 @@ jobs:
           mkdir -p "$payload"
           cp src-tauri/target/aarch64-apple-darwin/release/cc-switch "$payload/cc-switch-darwin-arm64"
           tar -czf "$payload/cc-switch-cli-darwin-arm64.tar.gz" -C src-tauri/target/aarch64-apple-darwin/release cc-switch cc-switch-migrate
-          cp install.sh install.ps1 "$payload/"
+          cp install.sh "$payload/"
           "$payload/cc-switch-darwin-arm64" --version | grep -F 'Jace fork'
           "$payload/cc-switch-darwin-arm64" -a claude provider --help | grep -F desktop
           if [[ "$CANDIDATE" != "$BASE" ]]; then
@@ -160,35 +160,22 @@ jobs:
 
   build-platforms:
     needs: [mirror, build]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2022
-            platform: windows-x64
-            target: x86_64-pc-windows-msvc
-            binary: cc-switch.exe
-            cross: false
-          - os: ubuntu-22.04
-            platform: linux-x64-musl
+          - platform: linux-x64-musl
             target: x86_64-unknown-linux-musl
-            binary: cc-switch
             cross: true
-          - os: ubuntu-22.04
-            platform: linux-x64
+          - platform: linux-x64
             target: x86_64-unknown-linux-gnu
-            binary: cc-switch
             cross: false
-          - os: ubuntu-22.04
-            platform: linux-arm64-musl
+          - platform: linux-arm64-musl
             target: aarch64-unknown-linux-musl
-            binary: cc-switch
             cross: true
-          - os: ubuntu-22.04
-            platform: linux-arm64
+          - platform: linux-arm64
             target: aarch64-unknown-linux-gnu
-            binary: cc-switch
             cross: true
     steps:
       - uses: actions/checkout@v4
@@ -255,31 +242,14 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           PLATFORM: ${{ matrix.platform }}
-          BINARY: ${{ matrix.binary }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/jace-platform"
-          binary="src-tauri/target/$TARGET/release/$BINARY"
-          if [[ "$PLATFORM" == windows-x64 || "$PLATFORM" == linux-x64 || "$PLATFORM" == linux-x64-musl ]]; then
+          binary="src-tauri/target/$TARGET/release/cc-switch"
+          if [[ "$PLATFORM" == linux-x64 || "$PLATFORM" == linux-x64-musl ]]; then
             "$binary" --version | grep -F 'Jace fork'
           fi
-          python_cmd=python3
-          if [[ "$PLATFORM" == windows-x64 ]]; then python_cmd=python; fi
-          "$python_cmd" - "$binary" "$RUNNER_TEMP/jace-platform" "$PLATFORM" <<'PY'
-          import sys, tarfile, zipfile
-          from pathlib import Path
-          binary, out = Path(sys.argv[1]), Path(sys.argv[2])
-          platform = sys.argv[3]
-          tool = binary.with_name('cc-switch-migrate' + binary.suffix)
-          if platform == 'windows-x64':
-              with zipfile.ZipFile(out / f'cc-switch-cli-{platform}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
-                  archive.write(binary, binary.name)
-                  archive.write(tool, tool.name)
-          else:
-              with tarfile.open(out / f'cc-switch-cli-{platform}.tar.gz', 'w:gz') as archive:
-                  archive.add(binary, arcname=binary.name)
-                  archive.add(tool, arcname=tool.name)
-          PY
+          tar -czf "$RUNNER_TEMP/jace-platform/cc-switch-cli-$PLATFORM.tar.gz" -C "$(dirname "$binary")" cc-switch cc-switch-migrate
       - uses: actions/upload-artifact@v4
         with:
           name: jace-platform-${{ matrix.platform }}-${{ github.run_id }}
@@ -396,13 +366,12 @@ jobs:
           assert manifest['sha256'] == hashlib.sha256((payload / manifest['binary']).read_bytes()).hexdigest()
           PY
           git show "$CANDIDATE:install.sh" | cmp - "$payload/install.sh"
-          git show "$CANDIDATE:install.ps1" | cmp - "$payload/install.ps1"
-          assets=(cc-switch-darwin-arm64 release-manifest.json install.sh install.ps1
+          assets=(cc-switch-darwin-arm64 release-manifest.json install.sh
                   cc-switch-cli-darwin-arm64.tar.gz
-                  cc-switch-cli-windows-x64.zip cc-switch-cli-linux-x64-musl.tar.gz
+                  cc-switch-cli-linux-x64-musl.tar.gz
                   cc-switch-cli-linux-x64.tar.gz cc-switch-cli-linux-arm64-musl.tar.gz
                   cc-switch-cli-linux-arm64.tar.gz)
-          # The Mac/Windows/Linux archives and scripts are checksummed together.
+          # The Mac/Linux archives and scripts are checksummed together.
           (cd "$payload" && sha256sum "${assets[@]}" > checksums.txt)
           assets+=(checksums.txt)
           release_files=()
@@ -430,11 +399,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, ubuntu-22.04, windows-2022]
+        os: [macos-26, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Install published Jace release and check native update (macOS/Linux)
-        if: runner.os != 'Windows'
         shell: bash
         env:
           CC_SWITCH_VERSION: jace-${{ needs.build.outputs.candidate }}
@@ -448,23 +416,3 @@ jobs:
           "$CC_SWITCH_INSTALL_DIR/cc-switch" --version | grep -F 'Jace fork'
           "$CC_SWITCH_INSTALL_DIR/cc-switch" update --check --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isAlreadyLatest"] and d["targetTag"] == __import__("os").environ["CC_SWITCH_VERSION"]'
           "$CC_SWITCH_INSTALL_DIR/cc-switch" update
-      - name: Install published Jace release and check native update (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          CC_SWITCH_VERSION: jace-${{ needs.build.outputs.candidate }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:CC_SWITCH_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'jace-install'
-          $url = "https://github.com/HouJia/cc-switch-cli/releases/download/$env:CC_SWITCH_VERSION/install.ps1"
-          Invoke-RestMethod -Uri $url | Invoke-Expression
-          $binary = Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch.exe'
-          if ((& $binary --version) -notmatch 'Jace fork') { throw 'Unexpected version' }
-          & (Join-Path $env:CC_SWITCH_INSTALL_DIR 'cc-switch-migrate.exe') --version
-          if ($LASTEXITCODE -ne 0) { throw 'Migration tool unavailable' }
-          if ((& (Join-Path $env:CC_SWITCH_INSTALL_DIR 'ccsm.cmd') --version) -notmatch 'cc-switch-migrate') { throw 'Unexpected migration shortcut' }
-          if ((& (Join-Path $env:CC_SWITCH_INSTALL_DIR 'ccs.cmd') --version) -notmatch 'Jace fork') { throw 'Unexpected CLI shortcut' }
-          $check = (& $binary update --check --json | ConvertFrom-Json)
-          if (-not $check.isAlreadyLatest -or $check.targetTag -ne $env:CC_SWITCH_VERSION) { throw 'Wrong release tag' }
-          & $binary update
-          if ($LASTEXITCODE -ne 0) { throw 'Native update failed' }

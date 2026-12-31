@@ -3,7 +3,7 @@
 ## CC-Switch CLI · Jace
 
 [![Version](https://img.shields.io/badge/Jace-release-blue.svg)](https://github.com/HouJia/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/Jace%20binary-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
+[![Platform](https://img.shields.io/badge/Jace%20binary-Apple%20Silicon%20%7C%20Linux-lightgrey.svg)](https://github.com/HouJia/cc-switch-cli/releases)
 
 **上游项目**
 
@@ -92,7 +92,7 @@ cc-switch-migrate to-app --item 'provider:claude:example-id' --overwrite --apply
 | Claude App 供应商选择（macOS） | 通过 App 原生配置独立管理 | CLI 和 TUI 独立配置管理 |
 | 切换供应商 | Code、App 分别选择 | 默认各自切换，App 可开启持续跟随 Code |
 | 网关和模型配置 | 各客户端按自身格式配置 | 双向复制兼容的 Anthropic 直连网关及模型配置 |
-| 发行与更新 | 上游多平台发行、安装器及更新渠道 | 独立的 macOS、Linux、Windows 发行物，附 SHA256 校验清单 |
+| 发行与更新 | 上游多平台发行、安装器及更新渠道 | 独立的 macOS（Apple Silicon）、Linux 发行物，附 SHA256 校验清单 |
 
 **适合选择 Jace 的用户**：在 macOS 同时使用 Claude Code 和 Claude Desktop、经常切换模型供应商，或希望 AI 和脚本统一管理两端。**适合选择[上游 CLI](https://github.com/SaladDay/cc-switch-cli) 的用户**：主要使用 CLI 客户端、偏好上游发行安装方式，或偏好上游包管理渠道。偏好图形化管理的用户也可选择 [CC Switch 桌面版](https://github.com/farion1231/cc-switch)。
 
@@ -113,19 +113,13 @@ cc-switch claude-app follow false
 
 ### 一键安装和更新 Jace
 
-**macOS（Apple Silicon / Intel）、Linux（x64 / ARM64）：**
+**macOS（Apple Silicon）、Linux（x64 / ARM64）：**
 
 ```sh
 curl -fsSL https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.sh | bash
 ```
 
-**Windows（x64，PowerShell）：**
-
-```powershell
-irm https://github.com/HouJia/cc-switch-cli/releases/latest/download/install.ps1 | iex
-```
-
-脚本自动识别平台、下载对应 Jace 发行物，校验 SHA256 与 Jace 版本标识后安装至用户目录（macOS/Linux 为 `~/.local/bin`，Windows 为 `%LOCALAPPDATA%/cc-switch`）。已有二进制覆盖前会确认；脚本在需要时配置用户 PATH，打开新终端即可使用。
+脚本自动识别平台、下载对应 Jace 发行物，校验 SHA256 与 Jace 版本标识后安装至用户目录（`~/.local/bin`）。已有二进制覆盖前会确认；脚本在需要时配置用户 PATH，打开新终端即可使用。
 
 **安装后升级：**
 
@@ -135,7 +129,7 @@ cc-switch update
 
 `cc-switch update --check` 检查更新，`cc-switch update --version jace-<完整提交 SHA>` 安装指定的 Jace 发行。也可重复执行首次一键安装命令。Linux 默认 musl，明确需要时可设置 `CC_SWITCH_LINUX_LIBC=glibc`。版本输出包含 `(Jace fork)`，TUI 左上角显示 `cc-switch · Jace`。
 
-Claude App 管理仅适用于 macOS；Windows、Linux 继承上游 CLI 功能并提供 Jace 标识和更新。Homebrew 目前提供上游包，Jace 使用上述一键安装与原生更新。[查看全部 Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)。
+Claude App 管理仅适用于 macOS；Linux 继承上游 CLI 功能并提供 Jace 标识和更新。Homebrew 目前提供上游包，Jace 使用上述一键安装与原生更新。[查看全部 Jace Releases](https://github.com/HouJia/cc-switch-cli/releases)。
 
 ### 如何追踪上游？
 

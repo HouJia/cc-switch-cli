@@ -2,6 +2,8 @@
 
 ## Jace — 2026-12-31
 
+- 默认仅构建和发布 Apple Silicon 与 Linux（x64、ARM64，各含 musl 和 glibc）版本。移除 Windows 构建、安装验证和发行清单项。
+
 - macOS ARM64 构建和安装验证统一使用 macOS 26。
 
 - 合入上游 5.13.1，分别展示个人版和上游的发布入口与更新记录。

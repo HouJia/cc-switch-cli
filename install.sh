@@ -175,7 +175,7 @@ detect_asset() {
     Darwin)
       case "${arch}" in
         arm64|aarch64) ASSET_NAME="cc-switch-cli-darwin-arm64.tar.gz" ;;
-        x86_64|amd64) ASSET_NAME="cc-switch-cli-darwin-x64.tar.gz" ;;
+        x86_64|amd64) err "Jace releases require Apple Silicon. On an M-series Mac, run this installer in a native arm64 shell."; exit 1 ;;
         *) err "Unsupported macOS architecture: ${arch}"; exit 1 ;;
       esac
       ;;
@@ -184,7 +184,7 @@ detect_asset() {
       ;;
     MINGW*|MSYS*|CYGWIN*|Windows_NT)
       err "This script does not support Windows."
-      err "Use install.ps1 from the Jace release: ${RELEASES_URL}"
+      err "Jace publishes Apple Silicon and Linux binaries. For older releases see ${RELEASES_URL}"
       exit 1
       ;;
     *)
